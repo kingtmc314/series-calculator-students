@@ -1,8 +1,9 @@
 // ============================================================
 // series.test.ts — Unit tests for seriesRouter
-// Tests schema validation and error handling without calling LLM
+// Tests schema validation and error handling without calling LLM.
+// sampleValues are computed by mathjs (not LLM), so they are
+// always present and accurate.
 // ============================================================
-
 import { describe, expect, it, vi } from "vitest";
 import { appRouter } from "./routers";
 import type { TrpcContext } from "./_core/context";
@@ -18,13 +19,14 @@ vi.mock("./_core/llm", () => ({
         index: 0,
         message: {
           role: "assistant",
+          // Note: sampleValues intentionally omitted — mathjs computes them
           content: JSON.stringify({
             sumLatex: "\\sum_{r=1}^{n} r",
             closedFormLatex: "\\frac{n(n+1)}{2}",
             simplifiedLatex: "\\frac{n(n+1)}{2}",
             seriesType: "linear",
             isValid: true,
-            sampleValues: [1, 3, 6, 10, 15],
+            errorMsg: "",
           }),
         },
         finish_reason: "stop",
@@ -47,10 +49,8 @@ function createPublicContext(): TrpcContext {
 }
 
 describe("series.compute", () => {
-  it("returns a valid series result for a simple linear series", async () => {
-    const ctx = createPublicContext();
-    const caller = appRouter.createCaller(ctx);
-
+  it("returns a valid series result with correct schema", async () => {
+    const caller = appRouter.createCaller(createPublicContext());
     const result = await caller.series.compute({
       lower: "1",
       upper: "n",
@@ -59,18 +59,88 @@ describe("series.compute", () => {
     });
 
     expect(result.isValid).toBe(true);
-    expect(result.seriesType).toBe("linear");
-    expect(result.simplifiedLatex).toBeTruthy();
     expect(result.sumLatex).toBeTruthy();
+    expect(result.simplifiedLatex).toBeTruthy();
+    expect(result.seriesType).toBeTruthy();
+    // errorMsg should be undefined (not null) when isValid is true and errorMsg is ""
+    expect(result.errorMsg).toBeUndefined();
   });
 
-  it("returns isValid: false when LLM returns computation_failed", async () => {
+  it("computes correct sample values for sum r using mathjs (not LLM)", async () => {
+    const caller = appRouter.createCaller(createPublicContext());
+    const result = await caller.series.compute({
+      lower: "1",
+      upper: "n",
+      term: "r",
+      lang: "en",
+    });
+
+    // mathjs computes: sum r=1..1=1, r=1..2=3, r=1..3=6, r=1..4=10, r=1..5=15
+    expect(result.sampleValues).toEqual([1, 3, 6, 10, 15]);
+  });
+
+  it("computes correct sample values for r^2", async () => {
+    const caller = appRouter.createCaller(createPublicContext());
+    const result = await caller.series.compute({
+      lower: "1",
+      upper: "n",
+      term: "r^2",
+      lang: "en",
+    });
+
+    // sum r^2: 1, 5, 14, 30, 55
+    expect(result.sampleValues).toEqual([1, 5, 14, 30, 55]);
+  });
+
+  it("computes correct sample values for 2^r (geometric, r=0 to n-1)", async () => {
+    const caller = appRouter.createCaller(createPublicContext());
+    const result = await caller.series.compute({
+      lower: "0",
+      upper: "n-1",
+      term: "2^r",
+      lang: "en",
+    });
+
+    // sum 2^r from r=0 to n-1: n=1: 1, n=2: 3, n=3: 7, n=4: 15, n=5: 31
+    expect(result.sampleValues).toEqual([1, 3, 7, 15, 31]);
+  });
+
+  it("computes correct sample values for telescoping 1/(r*(r+1))", async () => {
+    const caller = appRouter.createCaller(createPublicContext());
+    const result = await caller.series.compute({
+      lower: "1",
+      upper: "n",
+      term: "1/(r*(r+1))",
+      lang: "en",
+    });
+
+    expect(result.sampleValues).toBeDefined();
+    expect(result.sampleValues![0]).toBeCloseTo(0.5, 5);
+    expect(result.sampleValues![1]).toBeCloseTo(2 / 3, 5);
+    expect(result.sampleValues![4]).toBeCloseTo(5 / 6, 5);
+  });
+
+  it("computes correct sample values for partial fraction 1/(r*(r+2))", async () => {
+    const caller = appRouter.createCaller(createPublicContext());
+    const result = await caller.series.compute({
+      lower: "1",
+      upper: "n",
+      term: "1/(r*(r+2))",
+      lang: "en",
+    });
+
+    // Expected: [1/3, 11/24, 21/40, 17/30, 25/42]
+    expect(result.sampleValues).toBeDefined();
+    expect(result.sampleValues![0]).toBeCloseTo(1 / 3, 5);
+    expect(result.sampleValues![1]).toBeCloseTo(11 / 24, 5);
+    expect(result.sampleValues![2]).toBeCloseTo(0.525, 5);
+  });
+
+  it("returns isValid: false and errorMsg when LLM fails", async () => {
     const { invokeLLM } = await import("./_core/llm");
     vi.mocked(invokeLLM).mockRejectedValueOnce(new Error("LLM unavailable"));
 
-    const ctx = createPublicContext();
-    const caller = appRouter.createCaller(ctx);
-
+    const caller = appRouter.createCaller(createPublicContext());
     const result = await caller.series.compute({
       lower: "1",
       upper: "n",
@@ -80,11 +150,13 @@ describe("series.compute", () => {
 
     expect(result.isValid).toBe(false);
     expect(result.errorMsg).toBe("computation_failed");
+    // sampleValues should still be computed by mathjs even when LLM fails
+    expect(result.sampleValues).toEqual([1, 3, 6, 10, 15]);
   });
 });
 
 describe("series.evaluate", () => {
-  it("accepts integer lower/upper bounds and returns a result", async () => {
+  it("computes numeric value using mathjs for sum r=1..10", async () => {
     const { invokeLLM } = await import("./_core/llm");
     vi.mocked(invokeLLM).mockResolvedValueOnce({
       id: "test",
@@ -98,7 +170,6 @@ describe("series.evaluate", () => {
             content: JSON.stringify({
               sumLatex: "\\sum_{r=1}^{10} r",
               exactLatex: "55",
-              decimalValue: 55,
               usedClosedForm: true,
               stepsLatex: ["= \\frac{10 \\cdot 11}{2} = 55"],
             }),
@@ -108,9 +179,7 @@ describe("series.evaluate", () => {
       ],
     });
 
-    const ctx = createPublicContext();
-    const caller = appRouter.createCaller(ctx);
-
+    const caller = appRouter.createCaller(createPublicContext());
     const result = await caller.series.evaluate({
       lower: 1,
       upper: 10,
@@ -119,8 +188,36 @@ describe("series.evaluate", () => {
       lang: "en",
     });
 
-    expect(result.exactLatex).toBeTruthy();
+    // mathjs computes the numeric value exactly
+    expect(result.decimalValue).toBe(55);
     expect(result.usedClosedForm).toBe(true);
     expect(result.stepsLatex).toBeInstanceOf(Array);
+  });
+
+  it("computes numeric value for r^2 without closed form", async () => {
+    const caller = appRouter.createCaller(createPublicContext());
+    const result = await caller.series.evaluate({
+      lower: 1,
+      upper: 5,
+      term: "r^2",
+      lang: "en",
+    });
+
+    // sum r^2 from 1..5 = 55
+    expect(result.decimalValue).toBe(55);
+    expect(result.usedClosedForm).toBe(false);
+  });
+
+  it("computes numeric value for 2^r (geometric)", async () => {
+    const caller = appRouter.createCaller(createPublicContext());
+    const result = await caller.series.evaluate({
+      lower: 0,
+      upper: 4,
+      term: "2^r",
+      lang: "en",
+    });
+
+    // sum 2^r from r=0 to 4 = 1+2+4+8+16 = 31
+    expect(result.decimalValue).toBe(31);
   });
 });

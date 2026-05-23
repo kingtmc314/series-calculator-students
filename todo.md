@@ -24,5 +24,12 @@
 - [x] Install missing tRPC/tanstack packages
 - [x] Fix LLM response content type (string | array union)
 
+## Bug Fixes (Round 2)
+- [x] Fix sample values computed by LLM (were wrong for partial fractions) — now computed by mathjs server-side
+- [x] Fix mathjs scope-based evaluation (^ operator support for r^2, 2^r, etc.)
+- [x] Fix evaluate procedure to use mathjs for numeric result (not LLM)
+- [x] Strengthen LLM prompts for simplification and correctness
+- [x] All 11 vitest tests passing
+
 ## Pending
-- [ ] GitHub Pages / Vercel deployment update (push new code)
+- [ ] GitHub Pages / Vercel deployment update (push new code) — requires user to push manually or re-authenticate GitHub
