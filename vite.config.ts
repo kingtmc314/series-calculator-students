@@ -5,7 +5,7 @@ import path from "path";
 import { vitePluginManusRuntime } from "vite-plugin-manus-runtime";
 
 export default defineConfig({
-  base: "/series-calculator-students/",
+  base: "/",
   plugins: [react(), tailwindcss(), vitePluginManusRuntime()],
   resolve: {
     alias: {
