@@ -1,12 +1,15 @@
 // ============================================================
 // Part3Numeric — Numeric evaluator using closed-form result
+// Uses LLM backend via tRPC for exact value computation
 // Design: Dark Academic / Chalkboard
 // ============================================================
 import { useState, useRef } from "react";
 import { useLang } from "@/contexts/LangContext";
-import { SeriesResult, evaluateNumeric, NumericResult, termToLatex } from "@/lib/seriesEngine";
+import { SeriesResult, NumericResult, termToLatexPreview } from "@/lib/seriesTypes";
+import { trpc } from "@/lib/trpc";
 import KaTeXRenderer from "./KaTeXRenderer";
-import { Hash, ClipboardPaste, Calculator } from "lucide-react";
+import { Hash, ClipboardPaste, Calculator, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 
 interface Props {
   closedFormResult: SeriesResult | null;
@@ -14,13 +17,23 @@ interface Props {
 }
 
 export default function Part3Numeric({ closedFormResult, copiedTerm }: Props) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const [lower, setLower] = useState("1");
   const [upper, setUpper] = useState("10");
   const [term, setTerm] = useState("");
   const [result, setResult] = useState<NumericResult | null>(null);
-  const [loading, setLoading] = useState(false);
   const resultRef = useRef<HTMLDivElement>(null);
+
+  const evaluateMutation = trpc.series.evaluate.useMutation({
+    onSuccess: (data) => {
+      setResult(data);
+      setTimeout(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 100);
+    },
+    onError: (err) => {
+      console.error("Evaluate error:", err);
+      toast.error(lang === "zh" ? "計算失敗，請重試。" : "Evaluation failed. Please try again.");
+    },
+  });
 
   const handlePaste = () => {
     if (copiedTerm) {
@@ -29,15 +42,21 @@ export default function Part3Numeric({ closedFormResult, copiedTerm }: Props) {
   };
 
   const handleEvaluate = () => {
-    if (!lower.trim() || !upper.trim() || !term.trim()) return;
-    setLoading(true);
-    setTimeout(() => {
-      const res = evaluateNumeric(lower.trim(), upper.trim(), term.trim(), closedFormResult);
-      setResult(res);
-      setLoading(false);
-      setTimeout(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 100);
-    }, 200);
+    const lo = parseInt(lower.trim(), 10);
+    const hi = parseInt(upper.trim(), 10);
+    if (!term.trim() || isNaN(lo) || isNaN(hi)) return;
+
+    evaluateMutation.mutate({
+      lower: lo,
+      upper: hi,
+      term: term.trim(),
+      closedFormLatex: closedFormResult?.closedFormLatex,
+      simplifiedLatex: closedFormResult?.simplifiedLatex,
+      lang,
+    });
   };
+
+  const loading = evaluateMutation.isPending;
 
   const isInteger = (s: string) => /^-?\d+$/.test(s.trim());
 
@@ -95,7 +114,7 @@ export default function Part3Numeric({ closedFormResult, copiedTerm }: Props) {
               className="w-full bg-[#1E2433] border border-white/15 rounded-lg px-3 py-2.5 text-[#E8DFC8] placeholder-[#E8DFC8]/25 text-sm font-mono focus:outline-none focus:border-[#D4A843]/60 focus:ring-1 focus:ring-[#D4A843]/30 transition-all duration-200"
             />
             {lower && !isInteger(lower) && (
-              <p className="text-[#ff6b6b] text-xs mt-1">Must be an integer</p>
+              <p className="text-[#ff6b6b] text-xs mt-1">{lang === "zh" ? "必須為整數" : "Must be an integer"}</p>
             )}
           </div>
           <div>
@@ -110,7 +129,7 @@ export default function Part3Numeric({ closedFormResult, copiedTerm }: Props) {
               className="w-full bg-[#1E2433] border border-white/15 rounded-lg px-3 py-2.5 text-[#E8DFC8] placeholder-[#E8DFC8]/25 text-sm font-mono focus:outline-none focus:border-[#D4A843]/60 focus:ring-1 focus:ring-[#D4A843]/30 transition-all duration-200"
             />
             {upper && !isInteger(upper) && (
-              <p className="text-[#ff6b6b] text-xs mt-1">Must be an integer</p>
+              <p className="text-[#ff6b6b] text-xs mt-1">{lang === "zh" ? "必須為整數" : "Must be an integer"}</p>
             )}
           </div>
         </div>
@@ -146,7 +165,7 @@ export default function Part3Numeric({ closedFormResult, copiedTerm }: Props) {
             <div className="text-[#D4A843]/60 text-xs mb-1.5 font-mono">Preview</div>
             <div className="text-center py-1">
               <KaTeXRenderer
-                latex={`\\displaystyle \\sum_{r=${lower}}^{${upper}} ${termToLatex(term)}`}
+                latex={`\\displaystyle \\sum_{r=${lower}}^{${upper}} ${termToLatexPreview(term)}`}
                 displayMode
                 className="text-[#E8DFC8]"
               />
@@ -159,9 +178,25 @@ export default function Part3Numeric({ closedFormResult, copiedTerm }: Props) {
           disabled={loading || !isInteger(lower) || !isInteger(upper) || !term.trim()}
           className="flex items-center gap-2 px-5 py-2.5 bg-[#D4A843] hover:bg-[#D4A843]/90 active:scale-[0.97] text-[#1E2433] font-bold rounded-lg transition-all duration-150 disabled:opacity-50 text-sm"
         >
-          <Calculator className="w-4 h-4" />
+          {loading ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : (
+            <Calculator className="w-4 h-4" />
+          )}
           {loading ? t.calculating : t.evaluate}
         </button>
+
+        {/* LLM loading state */}
+        {loading && (
+          <div className="mt-4 flex items-center gap-3 p-3 rounded-lg bg-[#D4A843]/10 border border-[#D4A843]/20">
+            <Loader2 className="w-4 h-4 text-[#D4A843] animate-spin flex-shrink-0" />
+            <span className="text-[#D4A843]/80 text-sm">
+              {lang === "zh"
+                ? "正在使用 AI 計算精確值…（約需 5-15 秒）"
+                : "Using AI to compute the exact value… (may take 5–15 s)"}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Result card */}
@@ -181,7 +216,7 @@ export default function Part3Numeric({ closedFormResult, copiedTerm }: Props) {
           </div>
 
           {/* Decimal */}
-          {!isNaN(result.decimalValue) && !Number.isInteger(result.decimalValue) && (
+          {result.decimalValue !== null && !isNaN(result.decimalValue) && !Number.isInteger(result.decimalValue) && (
             <div className="mb-4 text-[#E8DFC8]/60 text-sm">
               <span className="text-[#E8DFC8]/40 mr-2">{t.decimalValue}:</span>
               <span className="font-mono text-[#D4A843]">{result.decimalValue.toFixed(8)}</span>
@@ -197,7 +232,9 @@ export default function Part3Numeric({ closedFormResult, copiedTerm }: Props) {
                   : "text-[#E88B5A] border-[#E88B5A]/30 bg-[#E88B5A]/10"
               }`}
             >
-              {result.usedClosedForm ? "Closed-form" : "Direct summation"}
+              {result.usedClosedForm
+                ? (lang === "zh" ? "封閉式公式" : "Closed-form")
+                : (lang === "zh" ? "直接求和" : "Direct summation")}
             </span>
           </div>
 

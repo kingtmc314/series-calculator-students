@@ -43,6 +43,10 @@ export const translations = {
       { label: "Telescoping", lower: "1", upper: "n", term: "1/(r*(r+1))" },
       { label: "Geometric (ratio 2)", lower: "0", upper: "n-1", term: "2^r" },
       { label: "Sum of r(r+1)", lower: "1", upper: "n", term: "r*(r+1)" },
+      { label: "Geometric (ratio 3)", lower: "1", upper: "n", term: "3^r" },
+      { label: "Partial Fraction", lower: "1", upper: "n", term: "1/((2*r-1)*(2*r+1))" },
+      { label: "Sum 1/(r(r+2))", lower: "1", upper: "n", term: "1/(r*(r+2))" },
+      { label: "Sum to 2n", lower: "1", upper: "2n", term: "r" },
     ],
 
     // ── Part 2 ───────────────────────────────────────────────
@@ -132,6 +136,10 @@ export const translations = {
       { label: "望遠鏡式", lower: "1", upper: "n", term: "1/(r*(r+1))" },
       { label: "等比（公比 2）", lower: "0", upper: "n-1", term: "2^r" },
       { label: "r(r+1) 之和", lower: "1", upper: "n", term: "r*(r+1)" },
+      { label: "等比（公比 3）", lower: "1", upper: "n", term: "3^r" },
+      { label: "部分分式", lower: "1", upper: "n", term: "1/((2*r-1)*(2*r+1))" },
+      { label: "1/(r(r+2)) 之和", lower: "1", upper: "n", term: "1/(r*(r+2))" },
+      { label: "上限 2n 之和", lower: "1", upper: "2n", term: "r" },
     ],
 
     // ── Part 2 ───────────────────────────────────────────────

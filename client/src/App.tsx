@@ -12,6 +12,7 @@ import Home from "./pages/Home";
 // On Vercel, hash routing also works fine — the URL will be /#/ instead of /
 // but all functionality is identical.
 function AppRouter() {
+  // make sure to consider if you need authentication for certain routes
   return (
     <Router hook={useHashLocation}>
       <Switch>

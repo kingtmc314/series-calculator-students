@@ -1,12 +1,14 @@
 // ============================================================
 // Part1ClosedForm — Series closed-form derivation
+// Uses LLM backend via tRPC for any series expression
 // Design: Dark Academic / Chalkboard
 // ============================================================
 import { useState, useRef } from "react";
 import { useLang } from "@/contexts/LangContext";
-import { deriveSeries, SeriesResult, termToLatex } from "@/lib/seriesEngine";
+import { SeriesResult, termToLatexPreview } from "@/lib/seriesTypes";
+import { trpc } from "@/lib/trpc";
 import KaTeXRenderer from "./KaTeXRenderer";
-import { Copy, Check, ChevronDown, ChevronUp, Calculator, Lightbulb } from "lucide-react";
+import { Copy, Check, ChevronDown, ChevronUp, Calculator, Lightbulb, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 interface Props {
@@ -15,38 +17,43 @@ interface Props {
 }
 
 export default function Part1ClosedForm({ onResultReady, onCopyTerm }: Props) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const [lower, setLower] = useState("1");
   const [upper, setUpper] = useState("n");
   const [term, setTerm] = useState("r");
   const [result, setResult] = useState<SeriesResult | null>(null);
-  const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [showExamples, setShowExamples] = useState(false);
   const resultRef = useRef<HTMLDivElement>(null);
 
+  const computeMutation = trpc.series.compute.useMutation({
+    onSuccess: (data) => {
+      setResult(data);
+      onResultReady(data, term.trim(), lower.trim(), upper.trim());
+      setTimeout(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 100);
+    },
+    onError: (err) => {
+      console.error("Series compute error:", err);
+      setResult({
+        sumLatex: "",
+        closedFormLatex: "",
+        simplifiedLatex: "",
+        seriesType: "unsupported",
+        isValid: false,
+        errorMsg: "computation_failed",
+      });
+      toast.error("Computation failed. Please try again.");
+    },
+  });
+
   const handleCalculate = () => {
     if (!lower.trim() || !upper.trim() || !term.trim()) return;
-    setLoading(true);
-    setTimeout(() => {
-      try {
-        const res = deriveSeries(lower.trim(), upper.trim(), term.trim());
-        setResult(res);
-        onResultReady(res, term.trim(), lower.trim(), upper.trim());
-        setTimeout(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 100);
-      } catch {
-        setResult({
-          sumLatex: "",
-          closedFormLatex: "",
-          simplifiedLatex: "",
-          formulaFn: () => null,
-          seriesType: "unsupported",
-          isValid: false,
-          errorMsg: "invalid",
-        });
-      }
-      setLoading(false);
-    }, 300);
+    computeMutation.mutate({
+      lower: lower.trim(),
+      upper: upper.trim(),
+      term: term.trim(),
+      lang,
+    });
   };
 
   const handleCopy = () => {
@@ -64,13 +71,18 @@ export default function Part1ClosedForm({ onResultReady, onCopyTerm }: Props) {
     setShowExamples(false);
   };
 
+  const loading = computeMutation.isPending;
+
   const seriesTypeColor: Record<string, string> = {
     linear: "#6B9BD2",
     quadratic: "#7EC8A4",
     cubic: "#C97ED8",
     geometric: "#E88B5A",
     telescoping: "#E8C55A",
+    partial_fraction: "#E8C55A",
     polynomial: "#6B9BD2",
+    exponential: "#E88B5A",
+    mixed: "#C97ED8",
     unsupported: "#ff6b6b",
   };
 
@@ -126,7 +138,7 @@ export default function Part1ClosedForm({ onResultReady, onCopyTerm }: Props) {
             <div className="text-[#D4A843]/60 text-xs mb-1.5 font-mono">Preview</div>
             <div className="text-center py-1">
               <KaTeXRenderer
-                latex={`\\displaystyle \\sum_{r=${lower}}^{${upper}} ${termToLatex(term)}`}
+                latex={`\\displaystyle \\sum_{r=${lower}}^{${upper}} ${termToLatexPreview(term)}`}
                 displayMode
                 className="text-[#E8DFC8]"
               />
@@ -141,7 +153,11 @@ export default function Part1ClosedForm({ onResultReady, onCopyTerm }: Props) {
             disabled={loading}
             className="flex items-center gap-2 px-5 py-2.5 bg-[#D4A843] hover:bg-[#D4A843]/90 active:scale-[0.97] text-[#1E2433] font-bold rounded-lg transition-all duration-150 disabled:opacity-60 text-sm"
           >
-            <Calculator className="w-4 h-4" />
+            {loading ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Calculator className="w-4 h-4" />
+            )}
             {loading ? t.calculating : t.calculate}
           </button>
 
@@ -174,6 +190,16 @@ export default function Part1ClosedForm({ onResultReady, onCopyTerm }: Props) {
             ))}
           </div>
         )}
+
+        {/* LLM loading state */}
+        {loading && (
+          <div className="mt-4 flex items-center gap-3 p-3 rounded-lg bg-[#D4A843]/10 border border-[#D4A843]/20">
+            <Loader2 className="w-4 h-4 text-[#D4A843] animate-spin flex-shrink-0" />
+            <span className="text-[#D4A843]/80 text-sm">
+              {lang === "zh" ? "正在使用 AI 計算級數…（約需 5-15 秒）" : "Using AI to compute the series… (may take 5–15 s)"}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Result card */}
@@ -186,12 +212,12 @@ export default function Part1ClosedForm({ onResultReady, onCopyTerm }: Props) {
                 <span
                   className="px-2.5 py-1 rounded-full text-xs font-semibold border"
                   style={{
-                    color: seriesTypeColor[result.seriesType],
-                    borderColor: `${seriesTypeColor[result.seriesType]}40`,
-                    backgroundColor: `${seriesTypeColor[result.seriesType]}15`,
+                    color: seriesTypeColor[result.seriesType] ?? "#6B9BD2",
+                    borderColor: `${seriesTypeColor[result.seriesType] ?? "#6B9BD2"}40`,
+                    backgroundColor: `${seriesTypeColor[result.seriesType] ?? "#6B9BD2"}15`,
                   }}
                 >
-                  {result.seriesType.charAt(0).toUpperCase() + result.seriesType.slice(1)} Series
+                  {result.seriesType.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase())} Series
                 </span>
               </div>
 
@@ -209,6 +235,22 @@ export default function Part1ClosedForm({ onResultReady, onCopyTerm }: Props) {
                 </div>
               </div>
 
+              {/* Sample values for verification */}
+              {result.sampleValues && result.sampleValues.length > 0 && (
+                <div className="mb-4 p-3 rounded-lg bg-[#1E2433] border border-white/6">
+                  <div className="text-[#E8DFC8]/40 text-xs font-mono mb-2 uppercase tracking-wider">
+                    {lang === "zh" ? "驗證（前5個值）" : "Verification (first 5 values)"}
+                  </div>
+                  <div className="flex flex-wrap gap-3">
+                    {result.sampleValues.map((v, i) => (
+                      <span key={i} className="text-xs font-mono text-[#E8DFC8]/60">
+                        n={i + 1}: <span className="text-[#D4A843]">{typeof v === "number" && !isNaN(v) ? (Number.isInteger(v) ? v : v.toFixed(6)) : "?"}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Copy button */}
               <button
                 onClick={handleCopy}
@@ -220,7 +262,11 @@ export default function Part1ClosedForm({ onResultReady, onCopyTerm }: Props) {
             </>
           ) : (
             <div className="text-[#ff6b6b] text-sm">
-              {result.errorMsg === "invalid" ? t.errorInvalid : t.errorUnsupported}
+              {result.errorMsg === "invalid"
+                ? t.errorInvalid
+                : result.errorMsg === "computation_failed"
+                ? (lang === "zh" ? "計算失敗，請重試。" : "Computation failed. Please try again.")
+                : t.errorUnsupported}
             </div>
           )}
         </div>

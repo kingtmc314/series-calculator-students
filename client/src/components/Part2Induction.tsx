@@ -1,12 +1,15 @@
 // ============================================================
 // Part2Induction — Mathematical induction proof generator
+// Uses LLM backend via tRPC for full step-by-step proofs
 // Design: Dark Academic / Chalkboard
 // ============================================================
 import { useState, useRef } from "react";
 import { useLang } from "@/contexts/LangContext";
-import { SeriesResult, generateInductionProof, InductionProof } from "@/lib/seriesEngine";
+import { SeriesResult, InductionProof } from "@/lib/seriesTypes";
+import { trpc } from "@/lib/trpc";
 import KaTeXRenderer from "./KaTeXRenderer";
-import { BookOpen, CheckCircle2, AlertCircle, ChevronDown, ChevronUp } from "lucide-react";
+import { BookOpen, CheckCircle2, AlertCircle, ChevronDown, ChevronUp, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 
 interface Props {
   seriesResult: SeriesResult | null;
@@ -16,27 +19,39 @@ interface Props {
 }
 
 export default function Part2Induction({ seriesResult, term, lower, upper }: Props) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const [proof, setProof] = useState<InductionProof | null>(null);
-  const [loading, setLoading] = useState(false);
   const [expandedSteps, setExpandedSteps] = useState<Record<number, boolean>>({
     0: true, 1: true, 2: true, 3: true, 4: true,
   });
   const proofRef = useRef<HTMLDivElement>(null);
 
+  const inductionMutation = trpc.series.induction.useMutation({
+    onSuccess: (data) => {
+      setProof(data);
+      setTimeout(() => proofRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 100);
+    },
+    onError: (err) => {
+      console.error("Induction proof error:", err);
+      toast.error(lang === "zh" ? "生成證明失敗，請重試。" : "Failed to generate proof. Please try again.");
+    },
+  });
+
   const handleGenerate = () => {
     if (!seriesResult?.isValid) return;
-    setLoading(true);
-    setTimeout(() => {
-      const p = generateInductionProof(lower, upper, term, seriesResult);
-      setProof(p);
-      setLoading(false);
-      setTimeout(() => proofRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 100);
-    }, 200);
+    inductionMutation.mutate({
+      lower,
+      upper,
+      term,
+      closedForm: seriesResult.simplifiedLatex,
+      lang,
+    });
   };
 
   const toggleStep = (i: number) =>
     setExpandedSteps((s) => ({ ...s, [i]: !s[i] }));
+
+  const loading = inductionMutation.isPending;
 
   const canGenerate =
     seriesResult?.isValid &&
@@ -66,12 +81,17 @@ export default function Part2Induction({ seriesResult, term, lower, upper }: Pro
         {!seriesResult?.isValid ? (
           <div className="flex items-center gap-3 text-[#E8DFC8]/50 text-sm">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
-            <span>Complete Part 1 first to generate the induction proof.</span>
+            <span>{lang === "zh" ? "請先完成第一部分以生成歸納法證明。" : "Complete Part 1 first to generate the induction proof."}</span>
           </div>
         ) : !canGenerate ? (
           <div className="flex items-center gap-3 text-[#E88B5A] text-sm">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
-            <span>Induction proof requires upper limit to be <strong>n</strong> or <strong>2n</strong>.</span>
+            <span>
+              {lang === "zh"
+                ? "歸納法證明要求上限為 n 或 2n。"
+                : "Induction proof requires upper limit to be "}
+              {lang !== "zh" && <><strong>n</strong> or <strong>2n</strong>.</>}
+            </span>
           </div>
         ) : (
           <>
@@ -82,7 +102,7 @@ export default function Part2Induction({ seriesResult, term, lower, upper }: Pro
               </div>
               <div className="overflow-x-auto p-4 rounded-lg bg-[#1E2433] border border-[#D4A843]/20">
                 <KaTeXRenderer
-                  latex={`\\displaystyle \\sum_{r=${lower}}^{${upper}} ${term} = ${seriesResult.simplifiedLatex}`}
+                  latex={`\\displaystyle \\sum_{r=${lower}}^{${upper}} (${term}) = ${seriesResult.simplifiedLatex}`}
                   displayMode
                   className="text-[#E8DFC8]"
                 />
@@ -94,9 +114,25 @@ export default function Part2Induction({ seriesResult, term, lower, upper }: Pro
               disabled={loading}
               className="flex items-center gap-2 px-5 py-2.5 bg-[#6B9BD2] hover:bg-[#6B9BD2]/90 active:scale-[0.97] text-[#1E2433] font-bold rounded-lg transition-all duration-150 disabled:opacity-60 text-sm"
             >
-              <BookOpen className="w-4 h-4" />
-              {loading ? "Generating…" : t.generateProof}
+              {loading ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <BookOpen className="w-4 h-4" />
+              )}
+              {loading ? (lang === "zh" ? "生成中…" : "Generating…") : t.generateProof}
             </button>
+
+            {/* LLM loading state */}
+            {loading && (
+              <div className="mt-4 flex items-center gap-3 p-3 rounded-lg bg-[#6B9BD2]/10 border border-[#6B9BD2]/20">
+                <Loader2 className="w-4 h-4 text-[#6B9BD2] animate-spin flex-shrink-0" />
+                <span className="text-[#6B9BD2]/80 text-sm">
+                  {lang === "zh"
+                    ? "正在使用 AI 生成完整歸納法證明…（約需 10-20 秒）"
+                    : "Using AI to generate the full induction proof… (may take 10–20 s)"}
+                </span>
+              </div>
+            )}
           </>
         )}
       </div>
@@ -149,7 +185,9 @@ export default function Part2Induction({ seriesResult, term, lower, upper }: Pro
               </div>
               <div className={`flex items-center gap-2 text-sm font-semibold ${proof.baseCaseVerified ? "text-[#7EC8A4]" : "text-[#ff6b6b]"}`}>
                 <CheckCircle2 className="w-4 h-4" />
-                {proof.baseCaseVerified ? t.baseCaseVerified : "Base case failed — check your formula."}
+                {proof.baseCaseVerified
+                  ? t.baseCaseVerified
+                  : (lang === "zh" ? "基礎步驟驗證失敗 — 請檢查公式。" : "Base case failed — check your formula.")}
               </div>
             </div>
           </ProofStep>

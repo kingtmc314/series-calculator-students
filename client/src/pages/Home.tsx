@@ -5,7 +5,7 @@
 // ============================================================
 import { useState, useEffect, useRef } from "react";
 import { useLang } from "@/contexts/LangContext";
-import { SeriesResult } from "@/lib/seriesEngine";
+import { SeriesResult } from "@/lib/seriesTypes";
 import Navbar from "@/components/Navbar";
 import Part1ClosedForm from "@/components/Part1ClosedForm";
 import Part2Induction from "@/components/Part2Induction";
@@ -68,8 +68,8 @@ export default function Home() {
     setUpper(newUpper);
   };
 
-  const handleCopyTerm = (t: string) => {
-    setCopiedTerm(t);
+  const handleCopyTerm = (termStr: string) => {
+    setCopiedTerm(termStr);
   };
 
   return (
