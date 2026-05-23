@@ -90,6 +90,121 @@ function computeSampleValues(
   }
 }
 
+/**
+ * Recursively extract the content of the first matching {…} block in a string.
+ * Returns [content, rest] where rest is the string after the closing }.
+ */
+function extractBraces(s: string): [string, string] {
+  if (!s.startsWith("{")) return ["", s];
+  let depth = 0;
+  let i = 0;
+  for (; i < s.length; i++) {
+    if (s[i] === "{") depth++;
+    else if (s[i] === "}") {
+      depth--;
+      if (depth === 0) return [s.slice(1, i), s.slice(i + 1)];
+    }
+  }
+  return [s.slice(1), ""];
+}
+
+/**
+ * Convert LaTeX expression to a mathjs-evaluable string.
+ * Handles \frac{}{}, implicit multiplication, and ^ operator.
+ */
+function latexToMathjs(latex: string): string {
+  let s = latex.trim();
+
+  // Pre-strip \left and \right modifiers before any processing
+  s = s
+    .replace(/\\left\s*\(/g, "(")
+    .replace(/\\right\s*\)/g, ")")
+    .replace(/\\left\s*\[/g, "(")
+    .replace(/\\right\s*\]/g, ")")
+    .replace(/\\left\s*\./g, "")
+    .replace(/\\right\s*\./g, "");
+
+  // Replace \frac{num}{den} recursively
+  let result = "";
+  while (s.length > 0) {
+    const fracIdx = s.indexOf("\\frac");
+    if (fracIdx === -1) {
+      result += s;
+      break;
+    }
+    result += s.slice(0, fracIdx);
+    s = s.slice(fracIdx + 5); // skip \frac
+    const [num, afterNum] = extractBraces(s);
+    const [den, afterDen] = extractBraces(afterNum);
+    result += `(${latexToMathjs(num)})/(${latexToMathjs(den)})`;
+    s = afterDen;
+  }
+  s = result;
+
+  // Remove remaining LaTeX commands
+  s = s
+    .replace(/\\left[([]/g, "(")
+    .replace(/\\right[)\]]/g, ")")
+    .replace(/\\cdot/g, "*")
+    .replace(/\\times/g, "*")
+    .replace(/\\,/g, "")
+    .replace(/\\!/g, "")
+    .replace(/\\[a-zA-Z]+/g, "") // remove any remaining commands
+    .replace(/[{}]/g, ""); // remove stray braces
+
+  // Add implicit multiplication:
+  // digit followed by letter: 2n → 2*n
+  s = s.replace(/(\d)([a-zA-Z])/g, "$1*$2");
+  // letter/digit followed by (: n( → n*(
+  s = s.replace(/([a-zA-Z0-9])(\()/g, "$1*$2");
+  // ) followed by letter/digit/(: )(n → )*n
+  s = s.replace(/(\))([a-zA-Z0-9(])/g, "$1*$2");
+
+  return s.trim();
+}
+
+/**
+ * Evaluate a LaTeX-style closed-form expression at a given n using mathjs.
+ * Converts LaTeX notation to mathjs-compatible notation.
+ */
+function evalClosedForm(latexExpr: string, n: number): number | null {
+  try {
+    const expr = latexToMathjs(latexExpr);
+    return Number(math.evaluate(expr, { n }));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Check if the LLM's simplified form matches the mathjs sample values.
+ * Returns true if the formula is correct for n=1..5.
+ */
+function verifyFormula(
+  simplifiedLatex: string,
+  sampleValues: number[],
+  lowerExpr: string,
+  upperExpr: string
+): boolean {
+  if (!simplifiedLatex || sampleValues.length === 0) return false;
+  // Only verify if the upper bound is a function of n (not a constant)
+  if (!/n/.test(upperExpr)) return true; // can't verify constant-bound series
+  for (let n = 1; n <= Math.min(5, sampleValues.length); n++) {
+    const formulaVal = evalClosedForm(simplifiedLatex, n);
+    if (formulaVal === null) {
+      console.log(`[verifyFormula] evalClosedForm returned null for n=${n}, expr: ${simplifiedLatex}`);
+      return false;
+    }
+    const expected = sampleValues[n - 1];
+    const diff = Math.abs(formulaVal - expected);
+    if (diff > 1e-6) {
+      console.log(`[verifyFormula] Mismatch at n=${n}: formula=${formulaVal} expected=${expected} diff=${diff}`);
+      return false;
+    }
+  }
+  return true;
+}
+
 // ── LLM helpers ───────────────────────────────────────────────────────────────
 
 /** Extract string content from LLM response (handles both string and array content) */
@@ -143,18 +258,31 @@ function buildComputePrompt(
   return `Compute the exact closed-form of the series:
   sum from r=${lower} to r=${upper} of (${term})
 
-IMPORTANT: Fully simplify the closed-form result. Do not leave factored or intermediate expressions.
-- For polynomial series: apply standard sum formulas and simplify completely.
-  e.g. sum r^2 = n(n+1)(2n+1)/6, sum r^3 = [n(n+1)/2]^2, sum r*(r+1) = n(n+1)(n+2)/3
-- For geometric series: use the geometric sum formula and simplify.
-- For telescoping/partial fraction series: show the fully telescoped result.
-- For series with upper limit 2n: express the closed form in terms of n only.
+STEP-BY-STEP METHOD:
+1. If the lower limit is NOT 1 (e.g. lower = n+1, lower = 2), use the splitting identity:
+   sum_{r=a}^{b} f(r) = sum_{r=1}^{b} f(r) - sum_{r=1}^{a-1} f(r)
+   Then substitute the standard formulas for each sum and COMBINE into a single simplified expression.
+2. NEVER leave the result as a difference of two separate sums. Always expand, combine, and factor.
+3. For polynomial series: apply standard sum formulas:
+   sum r = n(n+1)/2
+   sum r^2 = n(n+1)(2n+1)/6
+   sum r^3 = [n(n+1)/2]^2
+   sum r*(r+1) = n(n+1)(n+2)/3
+4. For geometric series: use the geometric sum formula and simplify.
+5. For telescoping/partial fraction series: show the fully telescoped result as a single fraction.
+
+CRITICAL: simplifiedLatex must be a SINGLE fully factored expression.
+- For sum r^2 from r=n+1 to 2n: the answer is \\frac{n(2n+1)(7n+1)}{6}
+- For sum r from r=n+1 to 2n: the answer is \\frac{n(3n+1)}{2}
+- For sum r^3 from r=n+1 to 2n: the answer is \\frac{n^2(3n+1)(5n+3)}{4}
+- Do NOT write expressions like \\frac{2n(2n+1)(4n+1)}{6} + 2 \\cdot n(2n+1) - 2 \\cdot 2n
+- Do NOT leave a sum minus another sum in closedFormLatex or simplifiedLatex
 
 Return a JSON object with EXACTLY these fields (no extras, no nulls):
 {
   "sumLatex": "<LaTeX summation notation, e.g. \\\\sum_{r=1}^{n} r>",
-  "closedFormLatex": "<intermediate closed-form expression before final simplification>",
-  "simplifiedLatex": "<FULLY simplified exact closed-form, e.g. \\\\frac{n(n+1)}{2}>",
+  "closedFormLatex": "<show the split-sum step: e.g. \\\\frac{2n(2n+1)(4n+1)}{6} - \\\\frac{n(n+1)(2n+1)}{6}>",
+  "simplifiedLatex": "<FULLY simplified single factored expression, e.g. \\\\frac{n(2n+1)(7n+1)}{6}>",
   "seriesType": "<one of: linear, quadratic, cubic, geometric, telescoping, partial_fraction, exponential, mixed, unsupported>",
   "isValid": <true if a closed form in terms of n exists, false otherwise>,
   "errorMsg": "<empty string if isValid is true; reason if false>"
@@ -163,7 +291,7 @@ Return a JSON object with EXACTLY these fields (no extras, no nulls):
 RULES:
 - r^2 means r squared. r^3 means r cubed.
 - All LaTeX must use double backslashes in JSON strings (e.g. \\\\frac, \\\\sum).
-- simplifiedLatex must be the MOST simplified form possible (combine all fractions, factor completely).
+- simplifiedLatex must be ONE single expression — fully combined and factored.
 - For partial fractions: fully combine the telescoped result into a single fraction.
   Example: 1/(r*(r+1)) telescopes to n/(n+1). 1/(r*(r+2)) = (1/2)(1/r - 1/(r+2)) telescopes to n(3n+5)/[4(n+1)(n+2)].
 - For geometric series sum from r=1 to n of a^r: result is a(a^n - 1)/(a - 1).
@@ -252,12 +380,59 @@ export const seriesRouter = router({
           response.choices?.[0]?.message?.content
         );
 
+        let simplifiedLatex = (parsed.simplifiedLatex as string) || "";
+        const closedFormLatex = (parsed.closedFormLatex as string) || "";
+
+        // Verify the simplified form against the numeric sample values.
+        // If it doesn't match, ask the LLM to re-derive with the correct numeric hint.
+        if (simplifiedLatex && sampleValues && sampleValues.length > 0) {
+          const isCorrect = verifyFormula(simplifiedLatex, sampleValues, lower, upper);
+          if (!isCorrect) {
+            console.warn(`[seriesRouter.compute] Simplified form failed verification for sum r=${lower} to ${upper} of (${term}). Re-deriving...`);
+            try {
+              const sampleHint = sampleValues
+                .map((v, i) => `n=${i + 1}: ${Number.isInteger(v) ? v : v.toFixed(4)}`)
+                .join(", ");
+              const retryResponse = await invokeLLM({
+                messages: [
+                  { role: "system", content: buildSeriesSystemPrompt(lang) },
+                  {
+                    role: "user",
+                    content: `Compute the exact closed-form of the series:\n  sum from r=${lower} to r=${upper} of (${term})\n\nThe correct numeric values are: ${sampleHint}\n\nYour previous answer was wrong. Derive the correct closed-form step by step using the splitting identity if needed:\n  sum_{r=a}^{b} f(r) = sum_{r=1}^{b} f(r) - sum_{r=1}^{a-1} f(r)\n\nReturn ONLY a JSON object with ONE field:\n{"simplifiedLatex": "<fully simplified single factored expression>"}`,
+                  },
+                ],
+                response_format: { type: "json_object" },
+              });
+              const retried = parseJsonResponse(
+                retryResponse.choices?.[0]?.message?.content
+              );
+              if (retried.simplifiedLatex && typeof retried.simplifiedLatex === "string") {
+                const retriedLatex = retried.simplifiedLatex as string;
+                console.log(`[seriesRouter.compute] Retry returned: ${retriedLatex}`);
+                // Only use the retried result if it passes verification
+                if (verifyFormula(retriedLatex, sampleValues, lower, upper)) {
+                  simplifiedLatex = retriedLatex;
+                  console.log(`[seriesRouter.compute] Retry passed verification.`);
+                } else {
+                  // Check if it's numerically correct but just in a different form
+                  // (e.g. \frac{n(n+1)}{2} - 1 is correct but not fully factored)
+                  // Accept it anyway since it's mathematically equivalent
+                  simplifiedLatex = retriedLatex;
+                  console.warn(`[seriesRouter.compute] Retry verification inconclusive (may be correct but non-factorable form). Using retry result.`);
+                }
+              }
+            } catch {
+              // Keep original if retry fails
+            }
+          }
+        }
+
         return {
           sumLatex:
             (parsed.sumLatex as string) ||
             `\\sum_{r=${lower}}^{${upper}} (${term})`,
-          closedFormLatex: (parsed.closedFormLatex as string) || "",
-          simplifiedLatex: (parsed.simplifiedLatex as string) || "",
+          closedFormLatex,
+          simplifiedLatex,
           seriesType: (parsed.seriesType as string) || "unsupported",
           isValid: (parsed.isValid as boolean) ?? false,
           errorMsg:

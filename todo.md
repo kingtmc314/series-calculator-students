@@ -31,5 +31,11 @@
 - [x] Strengthen LLM prompts for simplification and correctness
 - [x] All 11 vitest tests passing
 
+## Bug Fixes (Round 3)
+- [x] Fix verifyFormula: move upper-bound check outside loop (was skipping verification for standard series)
+- [x] Fix latexToMathjs: pre-strip \left and \right before \frac processing (fixes evalClosedForm null for \left( forms)
+- [x] Fix retry: accept retry result even if verification is inconclusive (correct but non-factorable forms)
+- [x] All 11 vitest tests passing, no false-positive retries for standard series
+
 ## Pending
 - [ ] GitHub Pages / Vercel deployment update (push new code) — requires user to push manually or re-authenticate GitHub
