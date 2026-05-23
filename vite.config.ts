@@ -4,8 +4,12 @@ import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 import { vitePluginManusRuntime } from "vite-plugin-manus-runtime";
 
+// Use VITE_BASE env var to switch between GitHub Pages (/series-calculator-students/)
+// and Vercel / Manus (/) deployments.
+const base = process.env.VITE_BASE ?? "/";
+
 export default defineConfig({
-  base: "/",
+  base,
   plugins: [react(), tailwindcss(), vitePluginManusRuntime()],
   resolve: {
     alias: {
