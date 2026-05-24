@@ -156,7 +156,7 @@ describe("series.compute", () => {
 });
 
 describe("series.evaluate", () => {
-  it("computes numeric value using mathjs for sum r=1..10", async () => {
+  it("computes numeric value using mathjs for sum r=1..10 (direct substitution)", async () => {
     const { invokeLLM } = await import("./_core/llm");
     vi.mocked(invokeLLM).mockResolvedValueOnce({
       id: "test",
@@ -168,9 +168,7 @@ describe("series.evaluate", () => {
           message: {
             role: "assistant",
             content: JSON.stringify({
-              sumLatex: "\\sum_{r=1}^{10} r",
               exactLatex: "55",
-              usedClosedForm: true,
               stepsLatex: ["= \\frac{10 \\cdot 11}{2} = 55"],
             }),
           },
@@ -185,13 +183,57 @@ describe("series.evaluate", () => {
       upper: 10,
       term: "r",
       simplifiedLatex: "\\frac{n(n+1)}{2}",
+      part1Lower: "1",
+      part1Upper: "n",
       lang: "en",
     });
 
     // mathjs computes the numeric value exactly
     expect(result.decimalValue).toBe(55);
     expect(result.usedClosedForm).toBe(true);
+    expect(result.method).toBe("direct_substitution");
     expect(result.stepsLatex).toBeInstanceOf(Array);
+  });
+
+  it("uses split-sum identity when lower bound differs from Part 1", async () => {
+    const { invokeLLM } = await import("./_core/llm");
+    vi.mocked(invokeLLM).mockResolvedValueOnce({
+      id: "test",
+      created: Date.now(),
+      model: "test",
+      choices: [
+        {
+          index: 0,
+          message: {
+            role: "assistant",
+            content: JSON.stringify({
+              exactLatex: "54",
+              stepsLatex: [
+                "= F(10) - F(1)",
+                "= 55 - 1 = 54",
+              ],
+            }),
+          },
+          finish_reason: "stop",
+        },
+      ],
+    });
+
+    const caller = appRouter.createCaller(createPublicContext());
+    const result = await caller.series.evaluate({
+      lower: 2,
+      upper: 10,
+      term: "r",
+      simplifiedLatex: "\\frac{n(n+1)}{2}",
+      part1Lower: "1",
+      part1Upper: "n",
+      lang: "en",
+    });
+
+    // sum r from 2..10 = 54 (mathjs computes exactly)
+    expect(result.decimalValue).toBe(54);
+    expect(result.usedClosedForm).toBe(true);
+    expect(result.method).toBe("split_sum");
   });
 
   it("computes numeric value for r^2 without closed form", async () => {

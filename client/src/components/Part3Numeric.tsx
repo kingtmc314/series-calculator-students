@@ -14,9 +14,11 @@ import { toast } from "sonner";
 interface Props {
   closedFormResult: SeriesResult | null;
   copiedTerm: string;
+  part1Lower?: string; // Part 1 symbolic lower bound, e.g. "1"
+  part1Upper?: string; // Part 1 symbolic upper bound, e.g. "n"
 }
 
-export default function Part3Numeric({ closedFormResult, copiedTerm }: Props) {
+export default function Part3Numeric({ closedFormResult, copiedTerm, part1Lower, part1Upper }: Props) {
   const { t, lang } = useLang();
   const [lower, setLower] = useState("1");
   const [upper, setUpper] = useState("10");
@@ -52,6 +54,8 @@ export default function Part3Numeric({ closedFormResult, copiedTerm }: Props) {
       term: term.trim(),
       closedFormLatex: closedFormResult?.closedFormLatex,
       simplifiedLatex: closedFormResult?.simplifiedLatex,
+      part1Lower: part1Lower,
+      part1Upper: part1Upper,
       lang,
     });
   };
@@ -225,17 +229,19 @@ export default function Part3Numeric({ closedFormResult, copiedTerm }: Props) {
 
           {/* Method badge */}
           <div className="flex items-center gap-2 text-xs">
-            <span
-              className={`px-2 py-0.5 rounded-full border text-xs ${
-                result.usedClosedForm
-                  ? "text-[#7EC8A4] border-[#7EC8A4]/30 bg-[#7EC8A4]/10"
-                  : "text-[#E88B5A] border-[#E88B5A]/30 bg-[#E88B5A]/10"
-              }`}
-            >
-              {result.usedClosedForm
-                ? (lang === "zh" ? "封閉式公式" : "Closed-form")
-                : (lang === "zh" ? "直接求和" : "Direct summation")}
-            </span>
+            {result.method === "split_sum" ? (
+              <span className="px-2 py-0.5 rounded-full border text-xs text-[#C97ED8] border-[#C97ED8]/30 bg-[#C97ED8]/10">
+                {lang === "zh" ? "分拆求和法" : "Split-sum"}
+              </span>
+            ) : result.usedClosedForm ? (
+              <span className="px-2 py-0.5 rounded-full border text-xs text-[#7EC8A4] border-[#7EC8A4]/30 bg-[#7EC8A4]/10">
+                {lang === "zh" ? "封閉式公式" : "Closed-form"}
+              </span>
+            ) : (
+              <span className="px-2 py-0.5 rounded-full border text-xs text-[#E88B5A] border-[#E88B5A]/30 bg-[#E88B5A]/10">
+                {lang === "zh" ? "直接求和" : "Direct summation"}
+              </span>
+            )}
           </div>
 
           {/* Steps */}

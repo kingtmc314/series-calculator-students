@@ -39,3 +39,13 @@
 
 ## Pending
 - [ ] GitHub Pages / Vercel deployment update (push new code) — requires user to push manually or re-authenticate GitHub
+
+## Bug Fixes (Round 4)
+- [x] Part 2: Rewrite induction prompt to follow HKDSE M2 marking scheme (L.H.S./R.H.S., P(k) assumption, P(k+1) goal)
+- [x] Part 3: Add split-sum algorithm S(a,b) = F(b) - F(a-1) for limits differing from Part 1
+- [x] Part 3: Pass part1Lower/part1Upper from Home.tsx to Part3Numeric and evaluate procedure
+- [x] Part 3: Method badge shows 'Split-sum' / 'Closed-form' / 'Direct summation' correctly
+- [x] seriesTypes.ts: Add method field to NumericResult
+- [x] i18n.ts: Update Part 3 description to mention split-sum identity
+- [x] All 12 vitest tests passing
+- [x] Live test: S(3,10) for r = 52, S(5,20) for r^2 = 2840 (both correct)

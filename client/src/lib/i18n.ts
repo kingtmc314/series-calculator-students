@@ -78,7 +78,7 @@ export const translations = {
     // ── Part 3 ───────────────────────────────────────────────
     part3Title: "Part 3 — Numeric Evaluator",
     part3Desc:
-      "Enter numeric lower and upper limits and a general term (you may paste from Part 1). The evaluator uses the closed-form result from Part 1 to compute the exact value.",
+      "Enter numeric lower and upper limits and a general term. If limits differ from Part 1, the split-sum identity S(a,b) = F(b) \u2212 F(a\u22121) is applied automatically using the Part 1 closed form.",
     numLower: "Lower Limit (number)",
     numUpper: "Upper Limit (number)",
     numTerm: "General Term",
@@ -90,8 +90,8 @@ export const translations = {
     numTermHint: "e.g. r, r^2, r*(r+1)",
     exactValue: "Exact Value",
     decimalValue: "Decimal Approximation",
-    usingFormula: "Using the closed-form formula:",
-    substituting: "Substituting",
+    usingFormula: "Using Part 1 closed form:",
+    substituting: "Working",
     noFormulaWarning:
       "No closed-form from Part 1 available. Computing by direct summation.",
 
@@ -169,7 +169,7 @@ export const translations = {
     // ── Part 3 ───────────────────────────────────────────────
     part3Title: "第三部分 — 數值計算",
     part3Desc:
-      "輸入數字形式的上下限及通項（可從第一部分貼上），計算器將利用第一部分的封閉式公式計算精確值。",
+      "輸入數字形式的上下限及通項。若上下限與第一部分不同，系統將自動應用分拆求和恆等式 S(a,b) = F(b) − F(a−1)，利用第一部分的封閉式公式計算精確值。",
     numLower: "下限（數字）",
     numUpper: "上限（數字）",
     numTerm: "通項",
@@ -181,8 +181,8 @@ export const translations = {
     numTermHint: "例如：r、r^2、r*(r+1)",
     exactValue: "精確值",
     decimalValue: "小數近似值",
-    usingFormula: "使用封閉式公式：",
-    substituting: "代入",
+    usingFormula: "使用第一部分封閉式：",
+    substituting: "計算步驟",
     noFormulaWarning: "第一部分無可用封閉式，改用直接求和計算。",
 
     // ── Footer ───────────────────────────────────────────────

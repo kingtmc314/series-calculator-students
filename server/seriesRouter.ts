@@ -306,44 +306,90 @@ function buildInductionPrompt(
   lang: string
 ): string {
   const isChinese = lang === "zh";
-  const langNote = isChinese
-    ? "Write all prose/text parts in Chinese (e.g. inside \\\\text{} blocks), but keep LaTeX math standard."
-    : "Write all prose in English.";
 
-  return `Generate a complete proof by mathematical induction for:
-  sum from r=${lower} to r=${upper} of (${term}) = ${closedForm}
+  // HKDSE M2 marking scheme phrasing (EN and ZH)
+  const m2Phrases = isChinese ? {
+    langNote: "所有文字說明（\\\\text{} 內容）請用中文，但 LaTeX 數學式保持標準格式。",
+    whenN: "當 n = 1 時",
+    lhsEquals: "左方 =",
+    rhsEquals: "右方 =",
+    lhsEqualsRhs: "左方 = 右方",
+    baseCaseTrue: "故 P(1) 成立。",
+    assumeTrue: "假設 P(k) 成立，其中 k 為某正整數，即",
+    needToProve: "需證 P(k+1) 成立，即",
+    lhsOfPk1: "P(k+1) 的左方",
+    applyHyp: "（由歸納假設）",
+    equalsRhs: "= P(k+1) 的右方",
+    conclusion: "由數學歸納法原理，P(n) 對所有正整數 n 成立。",
+  } : {
+    langNote: "Write all prose/text parts in English.",
+    whenN: "When n = 1,",
+    lhsEquals: "L.H.S. =",
+    rhsEquals: "R.H.S. =",
+    lhsEqualsRhs: "L.H.S. = R.H.S.",
+    baseCaseTrue: "So P(1) is true.",
+    assumeTrue: "Assume P(k) is true for some positive integer k, i.e.",
+    needToProve: "We need to prove P(k+1) is true, i.e.",
+    lhsOfPk1: "L.H.S. of P(k+1)",
+    applyHyp: "(by the inductive hypothesis)",
+    equalsRhs: "= R.H.S. of P(k+1)",
+    conclusion: "By the principle of mathematical induction, P(n) is true for all positive integers n.",
+  };
 
-${langNote}
+  return `Generate a complete HKDSE M2-style proof by mathematical induction for:
+  P(n): sum from r=${lower} to r=${upper} of (${term}) = ${closedForm}
+
+${m2Phrases.langNote}
+
+FOLLOW THE HKDSE M2 MARKING SCHEME STRUCTURE EXACTLY:
+
+1. BASE CASE: Start with "${m2Phrases.whenN}"
+   - Show "${m2Phrases.lhsEquals}" (evaluate LHS by direct substitution)
+   - Show "${m2Phrases.rhsEquals}" (evaluate RHS by substituting n=1 into closed form)
+   - Conclude "${m2Phrases.lhsEqualsRhs}, ${m2Phrases.baseCaseTrue}"
+
+2. INDUCTIVE HYPOTHESIS: Write "${m2Phrases.assumeTrue}"
+   - Write the full equation with k replacing n
+
+3. INDUCTIVE STEP: Write "${m2Phrases.needToProve}"
+   - Show the goal: sum to (k+1) = closed form with n=(k+1)
+   - Start from "${m2Phrases.lhsOfPk1}"
+   - Split: = (sum to k) + (k+1)-th term
+   - Apply hypothesis: "${m2Phrases.applyHyp}"
+   - Perform ALL algebraic steps (common denominator, expand, factor)
+   - End with "${m2Phrases.equalsRhs}"
 
 Return a JSON object with EXACTLY these fields (no nulls — use empty string if not applicable):
 {
-  "propositionLatex": "<P(n): the full statement, e.g. \\\\sum_{r=1}^{n} r = \\\\frac{n(n+1)}{2}>",
-  "baseCaseN": <the base case value of n, typically 1>,
-  "baseCaseLHSLatex": "<LHS evaluated at base case, showing the sum and its numeric value>",
-  "baseCaseRHSLatex": "<RHS formula evaluated at base case, showing the substitution and numeric value>",
-  "baseCaseVerified": <true if LHS = RHS at base case>,
-  "hypothesisLatex": "<Assume P(k): the full summation = closed form with n replaced by k>",
-  "inductiveStepGoalLatex": "<Show P(k+1): the full summation to k+1 = closed form with n replaced by (k+1)>",
-  "inductiveStepLHSLatex": "<LHS of P(k+1) written as sum to k+1>",
-  "inductiveStepRHSLatex": "<RHS of P(k+1) = closed form with n=(k+1)>",
+  "propositionLatex": "<P(n): the full statement>",
+  "baseCaseN": <the base case value, typically 1>,
+  "baseCaseLHSLatex": "<\\\\text{${m2Phrases.whenN}} \\\\quad \\\\text{${m2Phrases.lhsEquals}} ... = (numeric value)>",
+  "baseCaseRHSLatex": "<\\\\text{${m2Phrases.rhsEquals}} ... = (numeric value), \\\\quad \\\\therefore \\\\text{${m2Phrases.lhsEqualsRhs}}>",
+  "baseCaseVerified": <true if LHS = RHS>,
+  "hypothesisLatex": "<full equation with k replacing n>",
+  "inductiveStepGoalLatex": "<full equation with (k+1) replacing n>",
+  "inductiveStepLHSLatex": "<\\\\text{${m2Phrases.lhsOfPk1}} = ...>",
+  "inductiveStepRHSLatex": "<closed form with n=(k+1), fully expanded and factored>",
   "inductiveStepWorkingLines": [
-    "<step 1: split the sum, e.g. LHS = (sum to k) + f(k+1)>",
-    "<step 2: apply inductive hypothesis to replace sum to k>",
-    "<step 3: algebraic manipulation — combine fractions, expand>",
-    "<step 4: factor out common terms>",
-    "<final step: = RHS of P(k+1), confirming P(k+1) holds>"
+    "<line 1: split sum — = (sum to k) + (k+1)th term>",
+    "<line 2: apply inductive hypothesis>",
+    "<line 3: combine over common denominator>",
+    "<line 4: expand numerator>",
+    "<line 5: factor out common factors>",
+    "<line 6 (if needed): further factoring>",
+    "<final line: = RHS of P(k+1)>"
   ],
-  "conclusionLatex": "<conclusion statement>"
+  "conclusionLatex": "<\\\\text{${m2Phrases.conclusion}}>"
 }
 
-Rules for inductiveStepWorkingLines:
-- Show ALL algebraic steps explicitly — do not skip steps.
-- Each line should be a complete LaTeX expression (an equation or expression).
-- For polynomial series: show the common factor extraction clearly.
-- For geometric series: show the factor-out-of-geometric-sum step.
-- For telescoping: show the cancellation pattern explicitly.
-- Minimum 5 working lines, maximum 12.
-- The final line must equal the RHS of P(k+1).
+CRITICAL RULES:
+- inductiveStepWorkingLines must show EVERY algebraic step — no skipping.
+- Each line must be a complete LaTeX equation or expression.
+- The final working line must equal inductiveStepRHSLatex exactly.
+- For polynomial series: show the common denominator step and factoring step separately.
+- For geometric series: show the factor-out step explicitly.
+- For telescoping: show the cancellation pattern.
+- Minimum 5 working lines, maximum 10.
 - All LaTeX must be valid KaTeX. Use double backslashes in JSON strings.`;
 }
 
@@ -529,8 +575,17 @@ export const seriesRouter = router({
       }
     }),
 
-  // Evaluate a series numerically — uses mathjs for exact numeric result,
-  // and LLM only for the step-by-step LaTeX presentation.
+  // Evaluate a series numerically.
+  // Strategy:
+  //   1. Always compute the numeric value via mathjs direct summation (exact).
+  //   2. If Part 1 closed form is available:
+  //      a. If numeric bounds match Part 1 symbolic bounds (e.g. lower=1, upper=N matches part1Lower=1, part1Upper=n),
+  //         substitute n=N directly into the closed form.
+  //      b. If bounds differ, use the SPLIT-SUM identity:
+  //         S(a,b) = S(1,b) - S(1,a-1)  using the closed form F(n):
+  //         S(a,b) = F(b) - F(a-1)
+  //      c. Use LLM to generate the step-by-step LaTeX presentation.
+  //   3. Fallback: direct numeric result without step-by-step.
   evaluate: publicProcedure
     .input(
       z.object({
@@ -539,6 +594,9 @@ export const seriesRouter = router({
         term: z.string().min(1),
         closedFormLatex: z.string().optional(),
         simplifiedLatex: z.string().optional(),
+        // Part 1 symbolic bounds — needed for split-sum algorithm
+        part1Lower: z.string().optional(), // e.g. "1"
+        part1Upper: z.string().optional(), // e.g. "n"
         lang: z.string().default("en"),
       })
     )
@@ -549,12 +607,13 @@ export const seriesRouter = router({
         decimalValue: z.number().nullable(),
         usedClosedForm: z.boolean(),
         stepsLatex: z.array(z.string()),
+        method: z.string(), // 'direct_substitution' | 'split_sum' | 'direct_summation'
       })
     )
     .mutation(async ({ input }) => {
-      const { lower, upper, term, simplifiedLatex, lang } = input;
+      const { lower, upper, term, simplifiedLatex, part1Lower, part1Upper, lang } = input;
 
-      // Always compute the numeric value directly using mathjs (scope-based, handles ^ natively)
+      // Step 1: Always compute the numeric value via mathjs direct summation
       let numericValue: number | null = null;
       try {
         let sum = 0;
@@ -567,31 +626,88 @@ export const seriesRouter = router({
       }
 
       const sumLatex = `\\sum_{r=${lower}}^{${upper}} (${term})`;
+      const isChinese = lang === "zh";
 
-      // Use LLM to generate the step-by-step LaTeX presentation
+      // Step 2: If we have a closed form from Part 1, use it for step-by-step
       if (simplifiedLatex) {
-        try {
-          const isChinese = lang === "zh";
-          const prompt = `Given the closed-form formula: ${simplifiedLatex}
-Evaluate the sum from r=${lower} to r=${upper} of (${term}) by substituting n=${upper} into the formula.
+        // Determine the evaluation method:
+        // - 'direct_substitution': Part 1 lower is 1 (or matches) and upper is n → substitute n=upper directly
+        // - 'split_sum': Part 1 is S(1,n), but we want S(a,b) → use F(b) - F(a-1)
+        // - 'split_sum_offset': Part 1 lower is not 1 → ask LLM to handle
 
-Show the substitution steps and compute the EXACT value. Fully simplify fractions.
-The numeric answer is ${numericValue !== null ? numericValue : "unknown"}.
+        const p1Lower = (part1Lower ?? "1").trim();
+        const p1Upper = (part1Upper ?? "n").trim();
+
+        // Check if Part 1 formula is S(1, n) — the standard form
+        const part1IsStandard = (p1Lower === "1" || p1Lower === "0") && p1Upper === "n";
+
+        // Check if the numeric bounds match Part 1 pattern directly
+        // e.g. lower=1 and Part 1 lower=1 → direct substitution with n=upper
+        const lowerMatchesPart1 = lower === parseInt(p1Lower, 10) || (p1Lower === "0" && lower === 0);
+
+        let method = "direct_substitution";
+        let promptContext = "";
+
+        if (part1IsStandard && lowerMatchesPart1) {
+          // Simple case: S(1, N) — just substitute n=N
+          method = "direct_substitution";
+          promptContext = `The closed-form formula for \\sum_{r=1}^{n} (${term}) is: ${simplifiedLatex}
+
+Evaluate \\sum_{r=${lower}}^{${upper}} (${term}) by substituting n=${upper} directly into the formula.
+
+The exact numeric answer is ${numericValue !== null ? numericValue : "unknown"}.
+
+Show steps:
+1. Write the closed form with n=${upper}
+2. Substitute and simplify each factor
+3. Compute the exact value`;
+        } else if (part1IsStandard && !lowerMatchesPart1 && lower > 1) {
+          // Split-sum case: S(a, b) = F(b) - F(a-1) where F(n) = simplifiedLatex
+          method = "split_sum";
+          const fUpper = evalClosedForm(simplifiedLatex, upper);
+          const fLowerMinus1 = evalClosedForm(simplifiedLatex, lower - 1);
+          const splitResult = fUpper !== null && fLowerMinus1 !== null ? fUpper - fLowerMinus1 : null;
+          console.log(`[evaluate] Split-sum: F(${upper})=${fUpper}, F(${lower-1})=${fLowerMinus1}, result=${splitResult}`);
+
+          promptContext = `The closed-form formula for \\sum_{r=1}^{n} (${term}) is: F(n) = ${simplifiedLatex}
+
+To evaluate \\sum_{r=${lower}}^{${upper}} (${term}), use the SPLIT-SUM identity:
+  \\sum_{r=${lower}}^{${upper}} f(r) = \\sum_{r=1}^{${upper}} f(r) - \\sum_{r=1}^{${lower - 1}} f(r) = F(${upper}) - F(${lower - 1})
+
+The exact numeric answer is ${numericValue !== null ? numericValue : "unknown"}.
+
+Show steps:
+1. Write: \\sum_{r=${lower}}^{${upper}} (${term}) = F(${upper}) - F(${lower - 1})
+2. Substitute n=${upper} into F(n): F(${upper}) = ...
+3. Substitute n=${lower - 1} into F(n): F(${lower - 1}) = ...
+4. Compute F(${upper}) - F(${lower - 1}) and simplify to the exact value`;
+        } else {
+          // General case: ask LLM to handle with the closed form as context
+          method = "split_sum";
+          promptContext = `The closed-form formula for \\sum_{r=${p1Lower}}^{${p1Upper}} (${term}) is: ${simplifiedLatex}
+
+Evaluate \\sum_{r=${lower}}^{${upper}} (${term}) using the split-sum identity if needed.
+
+The exact numeric answer is ${numericValue !== null ? numericValue : "unknown"}.
+
+Show ALL steps clearly, using the closed form to derive the result.`;
+        }
+
+        try {
+          const prompt = `${promptContext}
 
 Return JSON with EXACTLY these fields (no nulls):
 {
-  "sumLatex": "${sumLatex}",
   "exactLatex": "<exact simplified value as LaTeX, e.g. \\\\frac{15}{4} or 120>",
-  "usedClosedForm": true,
   "stepsLatex": [
-    "<step 1: write the closed form with n=${upper}>",
-    "<step 2: substitute and simplify>",
+    "<step 1>",
+    "<step 2>",
     "<final: = exact value>"
   ]
 }
 
 ${isChinese ? "Write text parts in Chinese." : "Write in English."}
-All LaTeX must be valid KaTeX. Use double backslashes.`;
+All LaTeX must be valid KaTeX. Use double backslashes in JSON strings.`;
 
           const response = await invokeLLM({
             messages: [
@@ -610,6 +726,7 @@ All LaTeX must be valid KaTeX. Use double backslashes.`;
             decimalValue: numericValue,
             usedClosedForm: true,
             stepsLatex: (parsed.stepsLatex as string[]) ?? [],
+            method,
           };
         } catch (err) {
           console.error("[seriesRouter.evaluate] LLM error:", err);
@@ -623,6 +740,7 @@ All LaTeX must be valid KaTeX. Use double backslashes.`;
         decimalValue: numericValue,
         usedClosedForm: false,
         stepsLatex: [],
+        method: "direct_summation",
       };
     }),
 });

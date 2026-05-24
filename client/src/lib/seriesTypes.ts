@@ -33,6 +33,7 @@ export interface NumericResult {
   decimalValue: number | null;
   usedClosedForm: boolean;
   stepsLatex: string[];
+  method?: string; // 'direct_substitution' | 'split_sum' | 'direct_summation'
 }
 
 /** Convert a plain math expression to a rough LaTeX preview string.

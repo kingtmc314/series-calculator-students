@@ -140,6 +140,8 @@ export default function Home() {
         <Part3Numeric
           closedFormResult={seriesResult}
           copiedTerm={copiedTerm}
+          part1Lower={lower}
+          part1Upper={upper}
         />
       </main>
 
