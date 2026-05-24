@@ -426,11 +426,15 @@ FOLLOW THE HKDSE M2 MARKING SCHEME STRUCTURE EXACTLY:
 
 3. INDUCTIVE STEP: Write "${m2Phrases.needToProve}"
    - Show the goal: sum to (k+1) = closed form with n=(k+1)
-   - Start from "${m2Phrases.lhsOfPk1}"
-   - Split: = (sum to k) + (k+1)-th term
-   - Apply hypothesis: "${m2Phrases.applyHyp}"
-   - Perform ALL algebraic steps (common denominator, expand, factor)
-   - End with "${m2Phrases.equalsRhs}"
+   - Start from "${m2Phrases.lhsOfPk1}" and compute DIRECTLY to the RHS in ONE chain:
+     L.H.S. of P(k+1) = (sum to k) + (k+1)-th term
+                      = [apply inductive hypothesis to replace sum to k]
+                      = [algebraic steps: common denominator, expand, factor]
+                      = [final factored form = RHS of P(k+1)]
+   - CRITICAL: Do NOT compute R.H.S. of P(k+1) separately. Do NOT show "R.H.S. of P(k+1) = ..."
+   - The proof ends when L.H.S. chain reaches the closed form with n=(k+1).
+   - The final line of the aligned block must be the closed form expression (not "= R.H.S. of P(k+1)")
+   - After the aligned block, write "= R.H.S. of P(k+1)" as a conclusion line only.
 
 Return a JSON object with EXACTLY these fields (no nulls — use empty string if not applicable):
 {
@@ -452,7 +456,9 @@ CRITICAL RULES:
 - That string contains ALL working steps in LaTeX aligned format using &= for alignment and \\\\\\\\ for line breaks.
 - The first line starts with \\\\text{L.H.S. of } P(k+1) &= ...
 - Each subsequent line starts with &= (aligned at the equals sign).
-- The final line must end with &= \\\\text{R.H.S. of } P(k+1) or equal the RHS expression exactly.
+- The final line must be the fully factored closed form with n=(k+1), e.g. &= \\frac{(k+1)(k+2)(2k+3)}{6}
+- After the aligned block ends, add ONE more line: &= \\text{R.H.S. of } P(k+1)
+- NEVER compute R.H.S. separately. The entire proof is a single chain from L.H.S. to the final expression.
 - NO English prose in the aligned block. Pure LaTeX only.
 - Use \\\\left( and \\\\right) for parentheses. Use double backslashes (\\\\) for all LaTeX commands in JSON.
 - Show EVERY algebraic step: split sum, apply hypothesis, common denominator, expand, factor.
@@ -736,29 +742,38 @@ export const seriesRouter = router({
         let promptContext = "";
 
         if (part1HasSymbolicBounds) {
-          // Part 1 has symbolic bounds like n+1 to 2n
-          // Need to solve for n from the numeric bounds, then substitute into closed form
-          // Strategy: ask LLM to identify n from the pattern and substitute
+          // Part 1 has symbolic bounds like n+1 to 2n.
+          // MUST use Part 1 formula only — never use standard formulas directly.
+          // Strategy: express S(lower, upper) as a combination of Part 1 formula values.
+          //
+          // The Part 1 formula G(n) = sum_{r=p1Lower}^{p1Upper} (term) = simplifiedLatex
+          // can itself be expressed as F(p1Upper) - F(p1Lower - 1) where F(n) = sum_{r=1}^{n} (term).
+          // So: S(lower, upper) = F(upper) - F(lower-1)
+          //                     = [G(n1) + F(p1Lower(n1)-1)] - [G(n2) + F(p1Lower(n2)-1)]
+          // This is complex. Instead, let the LLM decompose using Part 1 formula.
           method = "split_sum";
           promptContext = `From Part 1, the closed-form result is:
-  \\sum_{r=${p1Lower}}^{${p1Upper}} (${term}) = ${simplifiedLatex}
+  G(n) = \\sum_{r=${p1Lower}}^{${p1Upper}} (${term}) = ${simplifiedLatex}
 
-Now evaluate \\sum_{r=${lower}}^{${upper}} (${term}) using this result.
+You MUST use ONLY this Part 1 formula G(n) to evaluate \\sum_{r=${lower}}^{${upper}} (${term}).
+Do NOT use any standard sum formula (e.g. n(n+1)/2) directly — only use G(n) = ${simplifiedLatex}.
 
-The Part 1 formula has symbolic bounds r=${p1Lower} to r=${p1Upper}.
-To use Part 1, find the value of n such that the bounds match the numeric bounds r=${lower} to r=${upper}.
-
-For example, if Part 1 is \\sum_{r=n+1}^{2n} and we want \\sum_{r=${lower}}^{${upper}}:
-  Solve: n+1 = ${lower} and 2n = ${upper} → n = ${lower - 1} (check: 2×${lower - 1} = ${2 * (lower - 1)})
-  If consistent, substitute n = ${lower - 1} into ${simplifiedLatex}.
-  If not consistent (bounds don't match the pattern), use split-sum: F(${upper}) - F(${lower - 1}) where F is the standard sum from 1 to n.
+Method:
+1. Express \\sum_{r=${lower}}^{${upper}} as a combination of G(n) values for different n.
+   - Note: G(n) = \\sum_{r=${p1Lower}}^{${p1Upper}} (${term})
+   - For example, G(n) covers the range [${p1Lower}, ${p1Upper}] for a given n.
+   - Find which values of n make G(n) cover sub-intervals of [${lower}, ${upper}].
+   - Express S(${lower}, ${upper}) = G(n_1) + G(n_2) + ... or G(n_1) - G(n_2) + ... as needed.
+2. Substitute each G(n_i) = ${simplifiedLatex} with the appropriate n_i.
+3. Compute the exact numeric value.
 
 The exact numeric answer is ${numericValue !== null ? numericValue : "unknown"}.
 
-Write the aligned working showing:
-1. How n is determined from the bounds
-2. Substitution of n into the closed form
-3. Numerical computation to the exact value`;
+Write the aligned working:
+- Line 1: \\sum_{r=${lower}}^{${upper}} (${term}) &= [express as combination of G(n) values]
+- Line 2: &= [substitute G(n) = ${simplifiedLatex} for each n value]
+- Line 3: &= [expand numerically]
+- Final line: &= ${numericValue !== null ? numericValue : "exact value"}`;
         } else if (part1IsStandard && lowerMatchesPart1) {
           // Simple case: S(1, N) — just substitute n=N
           method = "direct_substitution";
@@ -784,7 +799,9 @@ Line 3: &= [compute the exact value ${numericValue !== null ? numericValue : ""}
           promptContext = `From Part 1, the closed-form result is:
   F(n) = \\sum_{r=1}^{n} (${term}) = ${simplifiedLatex}
 
-Using this result, evaluate \\sum_{r=${lower}}^{${upper}} (${term}) by the split-sum identity:
+You MUST use ONLY this Part 1 formula F(n) = ${simplifiedLatex}. Do NOT use any standard sum formula directly.
+
+Evaluate \\sum_{r=${lower}}^{${upper}} (${term}) using the split-sum identity:
   \\sum_{r=${lower}}^{${upper}} f(r) = F(${upper}) - F(${lower - 1})
 
 The exact numeric answer is ${numericValue !== null ? numericValue : "unknown"}.
@@ -798,14 +815,20 @@ Line 4: &= [compute the exact value ${splitResult !== null ? splitResult : numer
           // General case: ask LLM to handle with the closed form as context
           method = "split_sum";
           promptContext = `From Part 1, the closed-form result is:
-  \\sum_{r=${p1Lower}}^{${p1Upper}} (${term}) = ${simplifiedLatex}
+  F(n) = \\sum_{r=${p1Lower}}^{${p1Upper}} (${term}) = ${simplifiedLatex}
 
-Using this result, evaluate \\sum_{r=${lower}}^{${upper}} (${term}).
-Apply the split-sum identity if needed: \\sum_{r=a}^{b} f(r) = F(b) - F(a-1).
+You MUST use ONLY this Part 1 formula F(n) = ${simplifiedLatex}. Do NOT use any standard sum formula directly.
+
+Evaluate \\sum_{r=${lower}}^{${upper}} (${term}) using the split-sum identity:
+  \\sum_{r=${lower}}^{${upper}} f(r) = F(${upper}) - F(${lower - 1})
 
 The exact numeric answer is ${numericValue !== null ? numericValue : "unknown"}.
 
-Write the aligned working starting from the split-sum identity, then substituting the closed form, then computing the exact value.`;
+Write the aligned working:
+Line 1: \\sum_{r=${lower}}^{${upper}} (${term}) &= F(${upper}) - F(${lower - 1})
+Line 2: &= [write ${simplifiedLatex} with n=${upper}] - [write ${simplifiedLatex} with n=${lower - 1}]
+Line 3: &= [expand each term numerically]
+Line 4: &= [compute the exact value ${numericValue !== null ? numericValue : ""}]`;
         }
 
         try {
