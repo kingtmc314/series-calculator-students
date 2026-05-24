@@ -384,13 +384,15 @@ Return a JSON object with EXACTLY these fields (no nulls — use empty string if
 
 CRITICAL RULES:
 - inductiveStepWorkingLines must show EVERY algebraic step — no skipping.
-- Each line must be a complete LaTeX equation or expression.
+- Each line must be a PURE LaTeX equation or expression — NO English prose, NO $...$ delimiters.
+- Write each working line as a standalone LaTeX expression (chain of equalities or a single equation).
 - The final working line must equal inductiveStepRHSLatex exactly.
 - For polynomial series: show the common denominator step and factoring step separately.
 - For geometric series: show the factor-out step explicitly.
 - For telescoping: show the cancellation pattern.
 - Minimum 5 working lines, maximum 10.
-- All LaTeX must be valid KaTeX. Use double backslashes in JSON strings.`;
+- All LaTeX must be valid KaTeX. Use double backslashes in JSON strings.
+- conclusionLatex must be pure LaTeX (no English prose).`;
 }
 
 // ── Router ────────────────────────────────────────────────────────────────────
@@ -700,13 +702,14 @@ Return JSON with EXACTLY these fields (no nulls):
 {
   "exactLatex": "<exact simplified value as LaTeX, e.g. \\\\frac{15}{4} or 120>",
   "stepsLatex": [
-    "<step 1>",
-    "<step 2>",
-    "<final: = exact value>"
+    "<step 1 — pure LaTeX equation, e.g. \\\\sum_{r=3}^{10} r = F(10) - F(2)>",
+    "<step 2 — pure LaTeX, e.g. F(10) = \\\\frac{10 \\\\cdot 11}{2} = 55>",
+    "<final step — pure LaTeX, e.g. = 55 - 3 = 52>"
   ]
 }
 
-${isChinese ? "Write text parts in Chinese." : "Write in English."}
+IMPORTANT: Each stepsLatex entry must be PURE LaTeX only — no English prose, no $...$ delimiters.
+Write each step as a standalone LaTeX expression (e.g. an equation or chain of equalities).
 All LaTeX must be valid KaTeX. Use double backslashes in JSON strings.`;
 
           const response = await invokeLLM({

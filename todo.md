@@ -49,3 +49,10 @@
 - [x] i18n.ts: Update Part 3 description to mention split-sum identity
 - [x] All 12 vitest tests passing
 - [x] Live test: S(3,10) for r = 52, S(5,20) for r^2 = 2840 (both correct)
+
+## Bug Fixes (Round 5)
+- [x] Fix raw LaTeX text displayed in Part 3 working steps (was showing \displaystyle prose instead of rendered math)
+- [x] Create MixedMathRenderer component that handles both pure LaTeX and mixed $...$ text
+- [x] Apply MixedMathRenderer to Part 3 step lines and Part 2 induction working lines + conclusion
+- [x] Update LLM prompts to enforce pure LaTeX in stepsLatex and inductiveStepWorkingLines (no prose)
+- [x] TypeScript: no errors; all 12 vitest tests passing

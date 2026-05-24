@@ -8,6 +8,7 @@ import { useLang } from "@/contexts/LangContext";
 import { SeriesResult, InductionProof } from "@/lib/seriesTypes";
 import { trpc } from "@/lib/trpc";
 import KaTeXRenderer from "./KaTeXRenderer";
+import MixedMathRenderer from "./MixedMathRenderer";
 import { BookOpen, CheckCircle2, AlertCircle, ChevronDown, ChevronUp, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -238,12 +239,11 @@ export default function Part2Induction({ seriesResult, term, lower, upper }: Pro
               {proof.inductiveStepWorkingLines.map((line, i) => (
                 <div
                   key={i}
-                  className="overflow-x-auto p-3 rounded-lg bg-[#1E2433] border border-white/6"
+                  className="overflow-x-auto p-3 rounded-lg bg-[#1E2433] border border-white/6 text-[#E8DFC8]"
                   style={{ animationDelay: `${i * 60}ms` }}
                 >
-                  <KaTeXRenderer
-                    latex={`\\displaystyle ${line}`}
-                    displayMode
+                  <MixedMathRenderer
+                    content={line}
                     className="text-[#E8DFC8]"
                   />
                 </div>
@@ -264,10 +264,9 @@ export default function Part2Induction({ seriesResult, term, lower, upper }: Pro
             expanded={expandedSteps[4]}
             onToggle={() => toggleStep(4)}
           >
-            <div className="overflow-x-auto p-4 rounded-lg bg-[#1E2433] border border-[#D4A843]/20 mb-3">
-              <KaTeXRenderer
-                latex={`\\displaystyle ${proof.conclusionLatex}`}
-                displayMode
+            <div className="overflow-x-auto p-4 rounded-lg bg-[#1E2433] border border-[#D4A843]/20 mb-3 text-[#E8DFC8]">
+              <MixedMathRenderer
+                content={proof.conclusionLatex}
                 className="text-[#E8DFC8]"
               />
             </div>

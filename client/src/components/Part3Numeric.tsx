@@ -8,6 +8,7 @@ import { useLang } from "@/contexts/LangContext";
 import { SeriesResult, NumericResult, termToLatexPreview } from "@/lib/seriesTypes";
 import { trpc } from "@/lib/trpc";
 import KaTeXRenderer from "./KaTeXRenderer";
+import MixedMathRenderer from "./MixedMathRenderer";
 import { Hash, ClipboardPaste, Calculator, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -253,11 +254,10 @@ export default function Part3Numeric({ closedFormResult, copiedTerm, part1Lower,
               {result.stepsLatex.map((line, i) => (
                 <div
                   key={i}
-                  className="overflow-x-auto p-3 rounded-lg bg-[#1E2433] border border-white/6"
+                  className="overflow-x-auto p-3 rounded-lg bg-[#1E2433] border border-white/6 text-[#E8DFC8]/80"
                 >
-                  <KaTeXRenderer
-                    latex={`\\displaystyle ${line}`}
-                    displayMode
+                  <MixedMathRenderer
+                    content={line}
                     className="text-[#E8DFC8]/80"
                   />
                 </div>
