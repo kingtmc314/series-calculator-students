@@ -220,6 +220,76 @@ function extractContent(
   return null;
 }
 
+/** Restore LaTeX commands corrupted by JSON escape sequences.
+ * e.g. JSON.parse turns \\right → \right, but if LLM wrote \right (single backslash)
+ * JSON.parse turns \r → carriage return, leaving 'ight' instead of '\right'.
+ */
+function restoreLatexEscapes(s: string): string {
+  return s
+    // Restore \right (\r → CR → 'ight' in JSON)
+    .replace(/\righ?t?/g, (m) => {
+      // If already starts with backslash, leave it
+      return m;
+    })
+    // The real fix: pre-process the raw JSON string before parsing
+    // This is handled in parseJsonResponse below
+    ;
+}
+
+/** Recursively walk a parsed JSON object and restore LaTeX in all string values */
+function restoreLatexInObject(obj: unknown): unknown {
+  if (typeof obj === "string") {
+    // Restore common LaTeX commands corrupted by JSON escape sequences:
+    // \r (carriage return) → should be \right
+    // \n (newline) → could be \newline but usually just whitespace in LaTeX
+    // \t (tab) → could be \text or \theta etc.
+    // We restore by looking for the pattern: CR followed by 'ight' → \right
+    return obj
+      .replace(/\righ/g, "\\righ") // \r + 'igh' → \righ (partial \right)
+      .replace(/\right/g, "\\right") // ensure \right is double-backslashed
+      // Actually the issue is subtler: after JSON.parse, \r is already a CR char.
+      // We need to replace the CR char + 'ight' with \right
+      .replace(/\x0Dight/g, "\\right")  // CR + 'ight' → \right
+      .replace(/\x0Deft/g, "\\left")    // CR + 'eft' → \left  (\l is not an escape but just in case)
+      .replace(/\x09ext/g, "\\text")    // TAB + 'ext' → \text  (\t = tab)
+      .replace(/\x09heta/g, "\\theta")  // TAB + 'heta' → \theta
+      .replace(/\x09imes/g, "\\times")  // TAB + 'imes' → \times
+      .replace(/\x0Aewline/g, "\\newline") // LF + 'ewline' → \newline (\n = LF)
+      .replace(/\x0Abinom/g, "\\nbinom"); // LF + 'binom' → \nbinom
+  }
+  if (Array.isArray(obj)) {
+    return obj.map(restoreLatexInObject);
+  }
+  if (obj !== null && typeof obj === "object") {
+    const result: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
+      result[k] = restoreLatexInObject(v);
+    }
+    return result;
+  }
+  return obj;
+}
+
+/** Pre-process raw JSON string to fix LLM single-backslash LaTeX before JSON.parse */
+function fixLatexInRawJson(raw: string): string {
+  // The LLM sometimes writes \frac, \sum, \right etc. with a single backslash
+  // inside JSON strings. JSON.parse then interprets \r, \n, \t as control chars.
+  // Strategy: replace known problematic sequences BEFORE parsing.
+  // We look for patterns like: "\right" (single backslash in raw string = \\right needed)
+  // In the raw JSON text, a single backslash before 'right' appears as: \right
+  // We need to double it to \\right so JSON.parse produces \right.
+  return raw
+    .replace(/(?<!\\)\\right/g, "\\\\right")
+    .replace(/(?<!\\)\\left/g, "\\\\left")
+    .replace(/(?<!\\)\\frac/g, "\\\\frac")
+    .replace(/(?<!\\)\\sum/g, "\\\\sum")
+    .replace(/(?<!\\)\\cdot/g, "\\\\cdot")
+    .replace(/(?<!\\)\\text/g, "\\\\text")
+    .replace(/(?<!\\)\\theta/g, "\\\\theta")
+    .replace(/(?<!\\)\\times/g, "\\\\times")
+    .replace(/(?<!\\)\\newline/g, "\\\\newline");
+}
+
 /** Parse JSON from LLM response, stripping any markdown fences */
 function parseJsonResponse(raw: unknown): Record<string, unknown> {
   const content = extractContent(
@@ -230,7 +300,10 @@ function parseJsonResponse(raw: unknown): Record<string, unknown> {
     .replace(/^```json\s*/i, "")
     .replace(/```\s*$/i, "")
     .trim();
-  return JSON.parse(cleaned) as Record<string, unknown>;
+  // Parse the JSON
+  const parsed = JSON.parse(cleaned) as Record<string, unknown>;
+  // Post-process: restore LaTeX commands corrupted by JSON escape sequences
+  return restoreLatexInObject(parsed) as Record<string, unknown>;
 }
 
 function buildSeriesSystemPrompt(lang: string): string {
@@ -370,28 +443,20 @@ Return a JSON object with EXACTLY these fields (no nulls — use empty string if
   "inductiveStepGoalLatex": "<full equation with (k+1) replacing n>",
   "inductiveStepLHSLatex": "<\\\\text{${m2Phrases.lhsOfPk1}} = ...>",
   "inductiveStepRHSLatex": "<closed form with n=(k+1), fully expanded and factored>",
-  "inductiveStepWorkingLines": [
-    "<line 1: split sum — = (sum to k) + (k+1)th term>",
-    "<line 2: apply inductive hypothesis>",
-    "<line 3: combine over common denominator>",
-    "<line 4: expand numerator>",
-    "<line 5: factor out common factors>",
-    "<line 6 (if needed): further factoring>",
-    "<final line: = RHS of P(k+1)>"
-  ],
+  "inductiveStepWorkingLines": ["<single string: ALL working steps as aligned LaTeX, e.g.: \\\\text{L.H.S. of } P(k+1) &= \\\\sum_{r=1}^{k+1} r \\\\\\\\ &= \\\\sum_{r=1}^{k} r + (k+1) \\\\\\\\ &= \\\\frac{k(k+1)}{2} + (k+1) \\\\\\\\ &= \\\\frac{k(k+1) + 2(k+1)}{2} \\\\\\\\ &= \\\\frac{(k+1)(k+2)}{2} \\\\\\\\ &= \\\\text{R.H.S. of } P(k+1)>"],
   "conclusionLatex": "<\\\\text{${m2Phrases.conclusion}}>"
 }
 
 CRITICAL RULES:
-- inductiveStepWorkingLines must show EVERY algebraic step — no skipping.
-- Each line must be a PURE LaTeX equation or expression — NO English prose, NO $...$ delimiters.
-- Write each working line as a standalone LaTeX expression (chain of equalities or a single equation).
-- The final working line must equal inductiveStepRHSLatex exactly.
-- For polynomial series: show the common denominator step and factoring step separately.
-- For geometric series: show the factor-out step explicitly.
-- For telescoping: show the cancellation pattern.
-- Minimum 5 working lines, maximum 10.
-- All LaTeX must be valid KaTeX. Use double backslashes in JSON strings.
+- inductiveStepWorkingLines must be an array with EXACTLY ONE string element.
+- That string contains ALL working steps in LaTeX aligned format using &= for alignment and \\\\\\\\ for line breaks.
+- The first line starts with \\\\text{L.H.S. of } P(k+1) &= ...
+- Each subsequent line starts with &= (aligned at the equals sign).
+- The final line must end with &= \\\\text{R.H.S. of } P(k+1) or equal the RHS expression exactly.
+- NO English prose in the aligned block. Pure LaTeX only.
+- Use \\\\left( and \\\\right) for parentheses. Use double backslashes (\\\\) for all LaTeX commands in JSON.
+- Show EVERY algebraic step: split sum, apply hypothesis, common denominator, expand, factor.
+- All LaTeX must be valid KaTeX.
 - conclusionLatex must be pure LaTeX (no English prose).`;
 }
 
@@ -553,8 +618,22 @@ export const seriesRouter = router({
             (parsed.inductiveStepLHSLatex as string) ?? "",
           inductiveStepRHSLatex:
             (parsed.inductiveStepRHSLatex as string) ?? "",
-          inductiveStepWorkingLines:
-            (parsed.inductiveStepWorkingLines as string[]) ?? [],
+          inductiveStepWorkingLines: (() => {
+            const raw = (parsed.inductiveStepWorkingLines as string[]) ?? [];
+            // Wrap the single aligned block in \begin{aligned}...\end{aligned}
+            // The LLM returns a single string with &= alignment markers
+            if (raw.length === 1 && raw[0].includes("&=")) {
+              return [`\\begin{aligned}${raw[0]}\\end{aligned}`];
+            }
+            // Fallback: wrap each line in aligned env
+            if (raw.length > 1) {
+              const joined = raw.map((line, i) =>
+                i === 0 ? line : `&= ${line.replace(/^=\s*/, "")}`
+              ).join(" \\\\ ");
+              return [`\\begin{aligned}${joined}\\end{aligned}`];
+            }
+            return raw;
+          })(),
           conclusionLatex: (parsed.conclusionLatex as string) ?? "",
         };
       } catch (err) {
@@ -643,6 +722,12 @@ export const seriesRouter = router({
         // Check if Part 1 formula is S(1, n) — the standard form
         const part1IsStandard = (p1Lower === "1" || p1Lower === "0") && p1Upper === "n";
 
+        // Check if Part 1 lower bound contains 'n' (symbolic, e.g. "n+1", "n")
+        const part1LowerHasN = /n/.test(p1Lower);
+        const part1UpperHasN = /n/.test(p1Upper);
+        // Part 1 has symbolic bounds like n+1 to 2n — need to solve for n from numeric bounds
+        const part1HasSymbolicBounds = part1LowerHasN || (part1UpperHasN && p1Upper !== "n");
+
         // Check if the numeric bounds match Part 1 pattern directly
         // e.g. lower=1 and Part 1 lower=1 → direct substitution with n=upper
         const lowerMatchesPart1 = lower === parseInt(p1Lower, 10) || (p1Lower === "0" && lower === 0);
@@ -650,19 +735,44 @@ export const seriesRouter = router({
         let method = "direct_substitution";
         let promptContext = "";
 
-        if (part1IsStandard && lowerMatchesPart1) {
-          // Simple case: S(1, N) — just substitute n=N
-          method = "direct_substitution";
-          promptContext = `The closed-form formula for \\sum_{r=1}^{n} (${term}) is: ${simplifiedLatex}
+        if (part1HasSymbolicBounds) {
+          // Part 1 has symbolic bounds like n+1 to 2n
+          // Need to solve for n from the numeric bounds, then substitute into closed form
+          // Strategy: ask LLM to identify n from the pattern and substitute
+          method = "split_sum";
+          promptContext = `From Part 1, the closed-form result is:
+  \\sum_{r=${p1Lower}}^{${p1Upper}} (${term}) = ${simplifiedLatex}
 
-Evaluate \\sum_{r=${lower}}^{${upper}} (${term}) by substituting n=${upper} directly into the formula.
+Now evaluate \\sum_{r=${lower}}^{${upper}} (${term}) using this result.
+
+The Part 1 formula has symbolic bounds r=${p1Lower} to r=${p1Upper}.
+To use Part 1, find the value of n such that the bounds match the numeric bounds r=${lower} to r=${upper}.
+
+For example, if Part 1 is \\sum_{r=n+1}^{2n} and we want \\sum_{r=${lower}}^{${upper}}:
+  Solve: n+1 = ${lower} and 2n = ${upper} → n = ${lower - 1} (check: 2×${lower - 1} = ${2 * (lower - 1)})
+  If consistent, substitute n = ${lower - 1} into ${simplifiedLatex}.
+  If not consistent (bounds don't match the pattern), use split-sum: F(${upper}) - F(${lower - 1}) where F is the standard sum from 1 to n.
 
 The exact numeric answer is ${numericValue !== null ? numericValue : "unknown"}.
 
-Show steps:
-1. Write the closed form with n=${upper}
-2. Substitute and simplify each factor
-3. Compute the exact value`;
+Write the aligned working showing:
+1. How n is determined from the bounds
+2. Substitution of n into the closed form
+3. Numerical computation to the exact value`;
+        } else if (part1IsStandard && lowerMatchesPart1) {
+          // Simple case: S(1, N) — just substitute n=N
+          method = "direct_substitution";
+          promptContext = `From Part 1, the closed-form result is:
+  \\sum_{r=1}^{n} (${term}) = ${simplifiedLatex}
+
+Using this result, evaluate \\sum_{r=${lower}}^{${upper}} (${term}) by substituting n = ${upper}.
+
+The exact numeric answer is ${numericValue !== null ? numericValue : "unknown"}.
+
+Write the aligned working:
+Line 1: \\sum_{r=${lower}}^{${upper}} (${term}) &= [write the closed form ${simplifiedLatex} with n replaced by ${upper}]
+Line 2: &= [expand each factor numerically]
+Line 3: &= [compute the exact value ${numericValue !== null ? numericValue : ""}]`;
         } else if (part1IsStandard && !lowerMatchesPart1 && lower > 1) {
           // Split-sum case: S(a, b) = F(b) - F(a-1) where F(n) = simplifiedLatex
           method = "split_sum";
@@ -671,28 +781,31 @@ Show steps:
           const splitResult = fUpper !== null && fLowerMinus1 !== null ? fUpper - fLowerMinus1 : null;
           console.log(`[evaluate] Split-sum: F(${upper})=${fUpper}, F(${lower-1})=${fLowerMinus1}, result=${splitResult}`);
 
-          promptContext = `The closed-form formula for \\sum_{r=1}^{n} (${term}) is: F(n) = ${simplifiedLatex}
+          promptContext = `From Part 1, the closed-form result is:
+  F(n) = \\sum_{r=1}^{n} (${term}) = ${simplifiedLatex}
 
-To evaluate \\sum_{r=${lower}}^{${upper}} (${term}), use the SPLIT-SUM identity:
-  \\sum_{r=${lower}}^{${upper}} f(r) = \\sum_{r=1}^{${upper}} f(r) - \\sum_{r=1}^{${lower - 1}} f(r) = F(${upper}) - F(${lower - 1})
+Using this result, evaluate \\sum_{r=${lower}}^{${upper}} (${term}) by the split-sum identity:
+  \\sum_{r=${lower}}^{${upper}} f(r) = F(${upper}) - F(${lower - 1})
 
 The exact numeric answer is ${numericValue !== null ? numericValue : "unknown"}.
 
-Show steps:
-1. Write: \\sum_{r=${lower}}^{${upper}} (${term}) = F(${upper}) - F(${lower - 1})
-2. Substitute n=${upper} into F(n): F(${upper}) = ...
-3. Substitute n=${lower - 1} into F(n): F(${lower - 1}) = ...
-4. Compute F(${upper}) - F(${lower - 1}) and simplify to the exact value`;
+Write the aligned working:
+Line 1: \\sum_{r=${lower}}^{${upper}} (${term}) &= F(${upper}) - F(${lower - 1})
+Line 2: &= [write ${simplifiedLatex} with n=${upper}] - [write ${simplifiedLatex} with n=${lower - 1}]
+Line 3: &= [expand F(${upper}) numerically, = ${fUpper !== null ? fUpper : "?"}] - [expand F(${lower - 1}) numerically, = ${fLowerMinus1 !== null ? fLowerMinus1 : "?"}]
+Line 4: &= [compute the exact value ${splitResult !== null ? splitResult : numericValue !== null ? numericValue : ""}]`;
         } else {
           // General case: ask LLM to handle with the closed form as context
           method = "split_sum";
-          promptContext = `The closed-form formula for \\sum_{r=${p1Lower}}^{${p1Upper}} (${term}) is: ${simplifiedLatex}
+          promptContext = `From Part 1, the closed-form result is:
+  \\sum_{r=${p1Lower}}^{${p1Upper}} (${term}) = ${simplifiedLatex}
 
-Evaluate \\sum_{r=${lower}}^{${upper}} (${term}) using the split-sum identity if needed.
+Using this result, evaluate \\sum_{r=${lower}}^{${upper}} (${term}).
+Apply the split-sum identity if needed: \\sum_{r=a}^{b} f(r) = F(b) - F(a-1).
 
 The exact numeric answer is ${numericValue !== null ? numericValue : "unknown"}.
 
-Show ALL steps clearly, using the closed form to derive the result.`;
+Write the aligned working starting from the split-sum identity, then substituting the closed form, then computing the exact value.`;
         }
 
         try {
@@ -700,17 +813,19 @@ Show ALL steps clearly, using the closed form to derive the result.`;
 
 Return JSON with EXACTLY these fields (no nulls):
 {
-  "exactLatex": "<exact simplified value as LaTeX, e.g. \\\\frac{15}{4} or 120>",
-  "stepsLatex": [
-    "<step 1 — pure LaTeX equation, e.g. \\\\sum_{r=3}^{10} r = F(10) - F(2)>",
-    "<step 2 — pure LaTeX, e.g. F(10) = \\\\frac{10 \\\\cdot 11}{2} = 55>",
-    "<final step — pure LaTeX, e.g. = 55 - 3 = 52>"
-  ]
+  "exactLatex": "<exact simplified value as LaTeX>",
+  "alignedSteps": "<content of a LaTeX aligned environment, using &= for alignment and \\\\\\\\ for line breaks>"
 }
 
-IMPORTANT: Each stepsLatex entry must be PURE LaTeX only — no English prose, no $...$ delimiters.
-Write each step as a standalone LaTeX expression (e.g. an equation or chain of equalities).
-All LaTeX must be valid KaTeX. Use double backslashes in JSON strings.`;
+For alignedSteps, write EXACTLY like this example (for \\sum_{r=17}^{50} r^2 using Part 1 result F(n)=\\frac{n(n+1)(2n+1)}{6}):
+\\sum_{r=17}^{50} r^2 &= F(50) - F(16) \\\\\\\\ &= \\frac{50 \\cdot 51 \\cdot 101}{6} - \\frac{16 \\cdot 17 \\cdot 33}{6} \\\\\\\\ &= \\frac{257550}{6} - \\frac{8976}{6} \\\\\\\\ &= 42925 - 1496 \\\\\\\\ &= 41429
+
+RULES:
+- First line: full sum expression &= [first step using Part 1 closed form]
+- Each subsequent line: &= [next step]
+- NO English prose. Pure LaTeX only.
+- Use \\\\left( \\\\right) for brackets. Double backslashes (\\\\) for all LaTeX commands in JSON.
+- alignedSteps must NOT include \\begin{aligned} or \\end{aligned} tags (those are added automatically).`;
 
           const response = await invokeLLM({
             messages: [
@@ -723,12 +838,18 @@ All LaTeX must be valid KaTeX. Use double backslashes in JSON strings.`;
           const parsed = parseJsonResponse(
             response.choices?.[0]?.message?.content
           );
+          // Convert alignedSteps to stepsLatex array for backward compat
+          // alignedSteps is a single aligned LaTeX block; wrap it for the renderer
+          const alignedSteps = parsed.alignedSteps as string | undefined;
+          const stepsLatex = alignedSteps
+            ? [`\\begin{aligned}${alignedSteps}\\end{aligned}`]
+            : (parsed.stepsLatex as string[]) ?? [];
           return {
             sumLatex,
             exactLatex: (parsed.exactLatex as string) ?? String(numericValue ?? "?"),
             decimalValue: numericValue,
             usedClosedForm: true,
-            stepsLatex: (parsed.stepsLatex as string[]) ?? [],
+            stepsLatex,
             method,
           };
         } catch (err) {

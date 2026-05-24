@@ -235,20 +235,31 @@ export default function Part2Induction({ seriesResult, term, lower, upper }: Pro
 
             {/* Working lines */}
             <div className="text-[#E8DFC8]/50 text-xs font-mono mb-2">{t.step3LHS}</div>
-            <div className="space-y-2 pl-2 border-l-2 border-[#C97ED8]/30">
-              {proof.inductiveStepWorkingLines.map((line, i) => (
-                <div
-                  key={i}
-                  className="overflow-x-auto p-3 rounded-lg bg-[#1E2433] border border-white/6 text-[#E8DFC8]"
-                  style={{ animationDelay: `${i * 60}ms` }}
-                >
-                  <MixedMathRenderer
-                    content={line}
-                    className="text-[#E8DFC8]"
-                  />
-                </div>
-              ))}
-            </div>
+            {/* Render as single aligned block if it contains \begin{aligned} */}
+            {proof.inductiveStepWorkingLines.length === 1 &&
+            proof.inductiveStepWorkingLines[0].includes("\\begin{aligned}") ? (
+              <div className="overflow-x-auto p-4 rounded-lg bg-[#1E2433] border border-[#C97ED8]/20 text-[#E8DFC8]">
+                <MixedMathRenderer
+                  content={proof.inductiveStepWorkingLines[0]}
+                  className="text-[#E8DFC8]"
+                />
+              </div>
+            ) : (
+              <div className="space-y-2 pl-2 border-l-2 border-[#C97ED8]/30">
+                {proof.inductiveStepWorkingLines.map((line, i) => (
+                  <div
+                    key={i}
+                    className="overflow-x-auto p-3 rounded-lg bg-[#1E2433] border border-white/6 text-[#E8DFC8]"
+                    style={{ animationDelay: `${i * 60}ms` }}
+                  >
+                    <MixedMathRenderer
+                      content={line}
+                      className="text-[#E8DFC8]"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
 
             <div className="mt-3 flex items-center gap-2 text-[#7EC8A4] text-sm font-semibold">
               <CheckCircle2 className="w-4 h-4" />

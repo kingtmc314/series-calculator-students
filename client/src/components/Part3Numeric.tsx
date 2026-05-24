@@ -247,21 +247,33 @@ export default function Part3Numeric({ closedFormResult, copiedTerm, part1Lower,
 
           {/* Steps */}
           {result.stepsLatex.length > 0 && (
-            <div className="mt-5 space-y-2">
+            <div className="mt-5">
               <div className="text-[#E8DFC8]/50 text-xs font-mono uppercase tracking-wider mb-2">
                 {t.substituting}
               </div>
-              {result.stepsLatex.map((line, i) => (
-                <div
-                  key={i}
-                  className="overflow-x-auto p-3 rounded-lg bg-[#1E2433] border border-white/6 text-[#E8DFC8]/80"
-                >
+              {/* Render as single aligned block if it contains \begin{aligned} */}
+              {result.stepsLatex.length === 1 && result.stepsLatex[0].includes("\\begin{aligned}") ? (
+                <div className="overflow-x-auto p-4 rounded-lg bg-[#1E2433] border border-white/6 text-[#E8DFC8]/80">
                   <MixedMathRenderer
-                    content={line}
+                    content={result.stepsLatex[0]}
                     className="text-[#E8DFC8]/80"
                   />
                 </div>
-              ))}
+              ) : (
+                <div className="space-y-2">
+                  {result.stepsLatex.map((line, i) => (
+                    <div
+                      key={i}
+                      className="overflow-x-auto p-3 rounded-lg bg-[#1E2433] border border-white/6 text-[#E8DFC8]/80"
+                    >
+                      <MixedMathRenderer
+                        content={line}
+                        className="text-[#E8DFC8]/80"
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>

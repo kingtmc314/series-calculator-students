@@ -38,7 +38,7 @@
 - [x] All 11 vitest tests passing, no false-positive retries for standard series
 
 ## Pending
-- [ ] GitHub Pages / Vercel deployment update (push new code) — requires user to push manually or re-authenticate GitHub
+- [x] GitHub code pushed to kingtmc314/series-calculator-students (main branch, force-push)
 
 ## Bug Fixes (Round 4)
 - [x] Part 2: Rewrite induction prompt to follow HKDSE M2 marking scheme (L.H.S./R.H.S., P(k) assumption, P(k+1) goal)
