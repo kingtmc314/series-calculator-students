@@ -1,8 +1,7 @@
-// ============================================================
-// seriesTypes.ts — Shared types for the series calculator
-// These mirror the tRPC output schemas from seriesRouter.ts
-// ============================================================
+// Pure, browser-safe arithmetic module: no Node APIs, credentials or AI imports.
+import { expressionToLatex } from "../../../server/seriesMath";
 
+// Frontend result contracts mirror the tRPC outputs.
 export interface SeriesResult {
   sumLatex: string;
   closedFormLatex: string;
@@ -11,6 +10,10 @@ export interface SeriesResult {
   isValid: boolean;
   errorMsg?: string;
   sampleValues?: number[];
+  sampleExactLatex?: string[];
+  verificationNs?: number[];
+  verification?: "deterministic" | "sample_checked";
+  derivationSteps?: string[];
 }
 
 export interface InductionProof {
@@ -25,6 +28,7 @@ export interface InductionProof {
   inductiveStepRHSLatex: string;
   inductiveStepWorkingLines: string[];
   conclusionLatex: string;
+  errorMsg?: string;
 }
 
 export interface NumericResult {
@@ -33,20 +37,24 @@ export interface NumericResult {
   decimalValue: number | null;
   usedClosedForm: boolean;
   stepsLatex: string[];
-  method?: string; // 'direct_substitution' | 'split_sum' | 'direct_summation'
+  method?: string;
+  supported?: boolean;
+  errorMsg?: string;
+  decomposition?: Array<{
+    n: number;
+    coefficient: number;
+    lower: number;
+    upper: number;
+  }>;
 }
 
-/** Convert a plain math expression to a rough LaTeX preview string.
- *  This is a lightweight client-side helper — no mathjs required.
- *  Used only for the live preview box; actual LaTeX comes from the LLM.
- */
+/** Preview only: authoritative mathematical LaTeX is generated on the server. */
 export function termToLatexPreview(expr: string): string {
   if (!expr) return "";
-  return expr
-    .replace(/\*\*/g, "^")
-    .replace(/(\w+)\s*\^\s*(\w+)/g, "{$1}^{$2}")
-    .replace(/(\d+)\s*\*\s*(\w)/g, "$1$2")
-    .replace(/(\w)\s*\*\s*(\w)/g, "$1 \\cdot $2")
-    .replace(/1\s*\/\s*\(([^)]+)\)/g, "\\frac{1}{$1}")
-    .replace(/\(([^)]+)\)\s*\/\s*\(([^)]+)\)/g, "\\frac{$1}{$2}");
+  try {
+    return expressionToLatex(expr);
+  } catch {
+    // Incomplete typing must not display a mathematically different expression.
+    return "\\text{…}";
+  }
 }

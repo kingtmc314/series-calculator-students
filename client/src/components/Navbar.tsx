@@ -1,136 +1,114 @@
-// ============================================================
-// Navbar — responsive navigation with language toggle
-// Design: Dark Academic / Chalkboard
-// Desktop: horizontal nav bar with section links
-// Mobile: hamburger menu with full-screen drawer
-// ============================================================
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { Menu, X, Sigma, Compass } from "lucide-react";
 import { useLang } from "@/contexts/LangContext";
-import { Menu, X, Sigma } from "lucide-react";
 
-interface NavbarProps {
+interface Props {
   activeSection: string;
   onNavigate: (section: string) => void;
+  onLaunchTour?: () => void;
 }
-
-export default function Navbar({ activeSection, onNavigate }: NavbarProps) {
-  const { t, toggleLang } = useLang();
+export default function Navbar({
+  activeSection,
+  onNavigate,
+  onLaunchTour,
+}: Props) {
+  const { t, lang, toggleLang } = useLang();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
-
-  useEffect(() => {
-    const handler = () => setScrolled(window.scrollY > 20);
-    window.addEventListener("scroll", handler, { passive: true });
-    return () => window.removeEventListener("scroll", handler);
-  }, []);
-
   const sections = [
     { id: "part1", label: t.navPart1 },
     { id: "part2", label: t.navPart2 },
     { id: "part3", label: t.navPart3 },
   ];
-
-  const handleNav = (id: string) => {
+  const navigate = (id: string) => {
     onNavigate(id);
     setMenuOpen(false);
   };
-
   return (
-    <>
+    <header className="site-header">
       <nav
-        className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
-          scrolled
-            ? "bg-[#1E2433]/95 backdrop-blur-md shadow-lg shadow-black/30"
-            : "bg-[#1E2433]"
-        }`}
+        className="studio-container"
+        aria-label={lang === "zh" ? "主導覽" : "Main navigation"}
       >
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            {/* Logo */}
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#D4A843] to-[#B8860B] flex items-center justify-center flex-shrink-0">
-                <Sigma className="w-4 h-4 text-[#1E2433]" strokeWidth={2.5} />
-              </div>
-              <div className="min-w-0">
-                <div className="text-[#E8DFC8] font-bold text-sm sm:text-base leading-tight truncate" style={{ fontFamily: "'Cormorant Garamond', serif" }}>
-                  {t.appTitle}
-                </div>
-                <div className="text-[#D4A843] text-[10px] sm:text-xs leading-tight opacity-80">
-                  {t.appSubtitle}
-                </div>
-              </div>
-            </div>
-
-            {/* Desktop nav links */}
-            <div className="hidden md:flex items-center gap-1">
-              {sections.map((s, i) => (
-                <button
-                  key={s.id}
-                  onClick={() => handleNav(s.id)}
-                  className={`relative px-3 py-1.5 text-sm rounded-md transition-all duration-200 ${
-                    activeSection === s.id
-                      ? "text-[#D4A843] bg-[#D4A843]/10"
-                      : "text-[#E8DFC8]/70 hover:text-[#E8DFC8] hover:bg-white/5"
-                  }`}
-                >
-                  <span className="text-[#6B9BD2] text-xs mr-1 font-mono">0{i + 1}</span>
-                  {s.label}
-                  {activeSection === s.id && (
-                    <span className="absolute bottom-0 left-3 right-3 h-0.5 bg-[#D4A843] rounded-full" />
-                  )}
-                </button>
-              ))}
-            </div>
-
-            {/* Right controls */}
-            <div className="flex items-center gap-2">
-              {/* Language toggle */}
+        <div className="nav-row">
+          <a className="brand" href="#top" aria-label={t.appTitle}>
+            <span className="brand-symbol">
+              <Sigma size={22} strokeWidth={1.8} />
+            </span>
+            <span>
+              <strong>
+                series<span className="brand-dot">.</span>studio
+              </strong>
+              <small>{t.appTitle} / HKDSE M2</small>
+            </span>
+          </a>
+          <div className="desktop-nav">
+            {sections.map((section, index) => (
               <button
-                onClick={toggleLang}
-                className="px-3 py-1.5 text-xs font-semibold rounded-md border border-[#D4A843]/40 text-[#D4A843] hover:bg-[#D4A843]/10 transition-all duration-200 tracking-wide"
+                key={section.id}
+                onClick={() => navigate(section.id)}
+                aria-current={activeSection === section.id ? "step" : undefined}
+                className={activeSection === section.id ? "active" : ""}
               >
-                {t.langToggle}
-              </button>
-
-              {/* Mobile hamburger */}
-              <button
-                onClick={() => setMenuOpen((o) => !o)}
-                className="md:hidden p-2 rounded-md text-[#E8DFC8]/70 hover:text-[#E8DFC8] hover:bg-white/5 transition-colors"
-                aria-label="Toggle menu"
-              >
-                {menuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Mobile menu */}
-        <div
-          className={`md:hidden overflow-hidden transition-all duration-300 ease-out ${
-            menuOpen ? "max-h-64 opacity-100" : "max-h-0 opacity-0"
-          }`}
-        >
-          <div className="border-t border-white/10 bg-[#252D3D] px-4 py-3 space-y-1">
-            {sections.map((s, i) => (
-              <button
-                key={s.id}
-                onClick={() => handleNav(s.id)}
-                className={`w-full text-left flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 ${
-                  activeSection === s.id
-                    ? "text-[#D4A843] bg-[#D4A843]/10"
-                    : "text-[#E8DFC8]/70 hover:text-[#E8DFC8] hover:bg-white/5"
-                }`}
-              >
-                <span className="text-[#6B9BD2] text-xs font-mono w-5">0{i + 1}</span>
-                <span className="text-sm">{s.label}</span>
+                <span>0{index + 1}</span>
+                {section.label}
               </button>
             ))}
           </div>
+          <div className="nav-controls">
+            <button
+              className="nav-tour"
+              onClick={onLaunchTour}
+              aria-label={lang === "zh" ? "啟動網站導覽" : "Start website tour"}
+            >
+              <Compass size={17} />
+              <span>{lang === "zh" ? "導覽" : "Tour"}</span>
+            </button>
+            <button
+              className="language-button"
+              onClick={toggleLang}
+              aria-label={
+                lang === "zh" ? "Switch to English" : "切換至繁體中文"
+              }
+            >
+              {t.langToggle}
+            </button>
+            <button
+              className="mobile-menu-button icon-button"
+              onClick={() => setMenuOpen(value => !value)}
+              aria-expanded={menuOpen}
+              aria-controls="mobile-navigation"
+              aria-label={
+                lang === "zh" ? "開啟或關閉導覽選單" : "Toggle navigation menu"
+              }
+            >
+              {menuOpen ? <X size={20} /> : <Menu size={20} />}
+            </button>
+          </div>
         </div>
+        {menuOpen && (
+          <div className="mobile-nav" id="mobile-navigation">
+            {sections.map((section, index) => (
+              <button
+                key={section.id}
+                onClick={() => navigate(section.id)}
+                aria-current={activeSection === section.id ? "step" : undefined}
+              >
+                <span>0{index + 1}</span>
+                {section.label}
+              </button>
+            ))}
+            <button
+              onClick={() => {
+                onLaunchTour?.();
+                setMenuOpen(false);
+              }}
+            >
+              <Compass size={16} />
+              {lang === "zh" ? "啟動網站導覽" : "Start website tour"}
+            </button>
+          </div>
+        )}
       </nav>
-
-      {/* Spacer */}
-      <div className="h-16" />
-    </>
+    </header>
   );
 }

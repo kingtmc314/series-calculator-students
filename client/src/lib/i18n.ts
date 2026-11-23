@@ -9,7 +9,7 @@ export const translations = {
   en: {
     // ── Nav ──────────────────────────────────────────────────
     appTitle: "Series Calculator",
-    appSubtitle: "For Students",
+    appSubtitle: "HKDSE M2 · For Students",
     navPart1: "Closed-Form",
     navPart2: "Induction Proof",
     navPart3: "Numeric Evaluator",
@@ -18,7 +18,7 @@ export const translations = {
     // ── Part 1 ───────────────────────────────────────────────
     part1Title: "Part 1 — Closed-Form Derivation",
     part1Desc:
-      "Enter the lower limit, upper limit, and general term of your series. The calculator will derive a simplified closed-form result in exact values.",
+      "Enter the limits and a term in r. Supported polynomial, rational and geometric series are evaluated with exact rational arithmetic. Unsupported inputs are clearly flagged, not shown as answers.",
     lowerLimit: "Lower Limit",
     upperLimit: "Upper Limit",
     generalTerm: "General Term",
@@ -44,7 +44,12 @@ export const translations = {
       { label: "Geometric (ratio 2)", lower: "0", upper: "n-1", term: "2^r" },
       { label: "Sum of r(r+1)", lower: "1", upper: "n", term: "r*(r+1)" },
       { label: "Geometric (ratio 3)", lower: "1", upper: "n", term: "3^r" },
-      { label: "Partial Fraction", lower: "1", upper: "n", term: "1/((2*r-1)*(2*r+1))" },
+      {
+        label: "Partial Fraction",
+        lower: "1",
+        upper: "n",
+        term: "1/((2*r-1)*(2*r+1))",
+      },
       { label: "Sum 1/(r(r+2))", lower: "1", upper: "n", term: "1/(r*(r+2))" },
       { label: "Sum to 2n", lower: "1", upper: "2n", term: "r" },
     ],
@@ -52,7 +57,7 @@ export const translations = {
     // ── Part 2 ───────────────────────────────────────────────
     part2Title: "Part 2 — Proof by Mathematical Induction",
     part2Desc:
-      "Full step-by-step proof by the first principle of mathematical induction. The upper limit should be n or 2n.",
+      "Follow an HKDSE M2-style induction proof: base case, hypothesis, then one direct left-hand-side equation chain. The calculator checks both moving boundaries and the valid starting value of n.",
     proofFor: "Prove that",
     step0: "Step 0 — Identify the Proposition",
     step1: "Step 1 — Base Case",
@@ -78,7 +83,7 @@ export const translations = {
     // ── Part 3 ───────────────────────────────────────────────
     part3Title: "Part 3 — Numeric Evaluator",
     part3Desc:
-      "Enter numeric lower and upper limits and a general term. If limits differ from Part 1, the split-sum identity S(a,b) = F(b) \u2212 F(a\u22121) is applied automatically using the Part 1 closed form.",
+      "Enter integer limits and the same term to reuse Part 1. The range is decomposed automatically and every formula substitution is verified. Unsupported reuse is clearly flagged; independent direct summation is available when no matching formula is connected.",
     numLower: "Lower Limit (number)",
     numUpper: "Upper Limit (number)",
     numTerm: "General Term",
@@ -97,13 +102,14 @@ export const translations = {
 
     // ── Footer ───────────────────────────────────────────────
     footer: "Series Calculator for Students",
-    footerNote: "All results are exact symbolic values rendered in LaTeX.",
+    footerNote:
+      "A learning tool for HKDSE M2. Sample checks are not a general proof; review the working and the formula’s domain.",
   },
 
   zh: {
     // ── Nav ──────────────────────────────────────────────────
     appTitle: "級數計算器",
-    appSubtitle: "學生專用",
+    appSubtitle: "HKDSE M2 · 學生專用",
     navPart1: "封閉式結果",
     navPart2: "數學歸納法證明",
     navPart3: "數值計算",
@@ -112,7 +118,7 @@ export const translations = {
     // ── Part 1 ───────────────────────────────────────────────
     part1Title: "第一部分 — 封閉式結果推導",
     part1Desc:
-      "輸入級數的下限、上限及通項，計算器將推導出化簡後的精確封閉式結果。",
+      "輸入上下限及以 r 為變數的通項。受支援的多項式、有理式及等比級數使用精確有理數運算；不支援的輸入會清楚提示，不會當作答案顯示。",
     lowerLimit: "下限",
     upperLimit: "上限",
     generalTerm: "通項",
@@ -137,14 +143,20 @@ export const translations = {
       { label: "等比（公比 2）", lower: "0", upper: "n-1", term: "2^r" },
       { label: "r(r+1) 之和", lower: "1", upper: "n", term: "r*(r+1)" },
       { label: "等比（公比 3）", lower: "1", upper: "n", term: "3^r" },
-      { label: "部分分式", lower: "1", upper: "n", term: "1/((2*r-1)*(2*r+1))" },
+      {
+        label: "部分分式",
+        lower: "1",
+        upper: "n",
+        term: "1/((2*r-1)*(2*r+1))",
+      },
       { label: "1/(r(r+2)) 之和", lower: "1", upper: "n", term: "1/(r*(r+2))" },
       { label: "上限 2n 之和", lower: "1", upper: "2n", term: "r" },
     ],
 
     // ── Part 2 ───────────────────────────────────────────────
     part2Title: "第二部分 — 數學歸納法證明",
-    part2Desc: "以數學歸納法第一原理逐步完整證明。上限應為 n 或 2n。",
+    part2Desc:
+      "依 HKDSE M2 格式閱讀基礎步驟、歸納假設，再以一條左方等式鏈完成證明。系統會檢查兩端移動的上下限及 n 的有效起始值。",
     proofFor: "證明",
     step0: "步驟 0 — 確定命題",
     step1: "步驟 1 — 基礎步驟",
@@ -169,7 +181,7 @@ export const translations = {
     // ── Part 3 ───────────────────────────────────────────────
     part3Title: "第三部分 — 數值計算",
     part3Desc:
-      "輸入數字形式的上下限及通項。若上下限與第一部分不同，系統將自動應用分拆求和恆等式 S(a,b) = F(b) − F(a−1)，利用第一部分的封閉式公式計算精確值。",
+      "輸入整數上下限及相同通項，重用第一部分公式。系統會自動分拆範圍並驗證每次公式代入；無法重用時會清楚提示。未連接同通項公式時，可獨立進行直接求和。",
     numLower: "下限（數字）",
     numUpper: "上限（數字）",
     numTerm: "通項",
@@ -187,7 +199,8 @@ export const translations = {
 
     // ── Footer ───────────────────────────────────────────────
     footer: "學生級數計算器",
-    footerNote: "所有結果均為以 LaTeX 渲染的精確符號值。",
+    footerNote:
+      "HKDSE M2 學習工具。樣本檢查並非一般性證明；請檢閱計算步驟及公式的定義域。",
   },
 } as const;
 

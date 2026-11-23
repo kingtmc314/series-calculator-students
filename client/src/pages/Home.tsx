@@ -1,62 +1,57 @@
-// ============================================================
-// Home — Main page assembling all three parts
-// Design: Dark Academic / Chalkboard
-// Responsive: mobile-first, single column; desktop: max-w-4xl centered
-// ============================================================
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { ArrowDown, ArrowRight, Check, Compass, Sigma } from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
 import { useLang } from "@/contexts/LangContext";
-import { SeriesResult } from "@/lib/seriesTypes";
+import type { SeriesResult } from "@/lib/seriesTypes";
 import Navbar from "@/components/Navbar";
 import Part1ClosedForm from "@/components/Part1ClosedForm";
 import Part2Induction from "@/components/Part2Induction";
 import Part3Numeric from "@/components/Part3Numeric";
-import { Sigma } from "lucide-react";
 import FormulaReference from "@/components/FormulaReference";
+import WebsiteTour from "@/components/WebsiteTour";
+import KaTeXRenderer from "@/components/KaTeXRenderer";
 
 export default function Home() {
-  const { t } = useLang();
+  const { t, lang } = useLang();
+  const reducedMotion = useReducedMotion();
   const [activeSection, setActiveSection] = useState("part1");
   const [seriesResult, setSeriesResult] = useState<SeriesResult | null>(null);
   const [term, setTerm] = useState("r");
   const [lower, setLower] = useState("1");
   const [upper, setUpper] = useState("n");
   const [copiedTerm, setCopiedTerm] = useState("");
-
-  // Intersection observer to track active section
-  const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
-
+  const [sourceVersion, setSourceVersion] = useState(0);
+  const [tourOpen, setTourOpen] = useState(false);
   useEffect(() => {
     const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            setActiveSection(entry.target.id);
-          }
-        });
-      },
-      { rootMargin: "-30% 0px -60% 0px", threshold: 0 }
+      entries =>
+        entries.forEach(entry => {
+          if (entry.isIntersecting) setActiveSection(entry.target.id);
+        }),
+      { rootMargin: "-15% 0px -65% 0px" }
     );
-
-    ["part1", "part2", "part3"].forEach((id) => {
-      const el = document.getElementById(id);
-      if (el) {
-        sectionRefs.current[id] = el;
-        observer.observe(el);
-      }
+    ["part1", "part2", "part3"].forEach(id => {
+      const element = document.getElementById(id);
+      if (element) observer.observe(element);
     });
-
     return () => observer.disconnect();
   }, []);
-
-  const handleNavigate = (section: string) => {
-    const el = document.getElementById(section);
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "start" });
+  const navigate = useCallback(
+    (section: string) => {
+      document.getElementById(section)?.scrollIntoView({
+        behavior: reducedMotion ? "instant" : "smooth",
+        block: "start",
+      });
       setActiveSection(section);
-    }
-  };
-
-  const handleResultReady = (
+    },
+    [reducedMotion]
+  );
+  const invalidate = useCallback(() => {
+    setSeriesResult(null);
+    setCopiedTerm("");
+    setSourceVersion(version => version + 1);
+  }, []);
+  const ready = (
     result: SeriesResult,
     newTerm: string,
     newLower: string,
@@ -67,91 +62,210 @@ export default function Home() {
     setLower(newLower);
     setUpper(newUpper);
   };
-
-  const handleCopyTerm = (termStr: string) => {
-    setCopiedTerm(termStr);
-  };
-
+  const stages =
+    lang === "zh"
+      ? [
+          { id: "part1", title: "推導", text: "從通項到封閉式" },
+          { id: "part2", title: "證明", text: "以歸納法理解原因" },
+          { id: "part3", title: "重用", text: "改變範圍，精確求值" },
+        ]
+      : [
+          { id: "part1", title: "Derive", text: "A term becomes a formula" },
+          { id: "part2", title: "Prove", text: "Understand why it works" },
+          { id: "part3", title: "Reuse", text: "New limits. Exact values." },
+        ];
   return (
-    <div className="min-h-screen bg-[#1E2433]" style={{ backgroundImage: "radial-gradient(circle at 20% 20%, rgba(107,155,210,0.04) 0%, transparent 50%), radial-gradient(circle at 80% 80%, rgba(212,168,67,0.04) 0%, transparent 50%)" }}>
-      <Navbar activeSection={activeSection} onNavigate={handleNavigate} />
-
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Hero banner */}
-        <div className="pt-8 pb-4 sm:pt-12 sm:pb-6 text-center">
-          <div className="inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-[#D4A843] to-[#B8860B] mb-4 shadow-lg shadow-[#D4A843]/20">
-            <Sigma className="w-7 h-7 sm:w-8 sm:h-8 text-[#1E2433]" strokeWidth={2.5} />
-          </div>
-          <h1
-            className="text-3xl sm:text-4xl lg:text-5xl font-bold text-[#E8DFC8] mb-2 leading-tight"
-            style={{ fontFamily: "'Cormorant Garamond', serif" }}
+    <div className="studio-site" id="top">
+      <a href="#part1" className="skip-link">
+        {lang === "zh" ? "跳至計算器" : "Skip to calculator"}
+      </a>
+      <Navbar
+        activeSection={activeSection}
+        onNavigate={navigate}
+        onLaunchTour={() => setTourOpen(true)}
+      />
+      <main className="studio-container">
+        <section className="hero" aria-labelledby="hero-title">
+          <motion.div
+            className="hero-copy"
+            initial={reducedMotion ? false : { opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.24 }}
           >
-            {t.appTitle}
-          </h1>
-          <p className="text-[#D4A843] text-sm sm:text-base font-medium tracking-widest uppercase mb-3">
-            {t.appSubtitle}
-          </p>
-          <p className="text-[#E8DFC8]/50 text-sm sm:text-base max-w-xl mx-auto leading-relaxed">
-            {t.part1Desc}
-          </p>
-
-          {/* Section quick-jump pills */}
-          <div className="flex flex-wrap justify-center gap-2 mt-6">
-            {[
-              { id: "part1", label: t.navPart1, num: "01" },
-              { id: "part2", label: t.navPart2, num: "02" },
-              { id: "part3", label: t.navPart3, num: "03" },
-            ].map((s) => (
+            <div className="hero-eyebrow">
+              <span className="live-dot" /> HKDSE M2 <span>/</span>{" "}
+              {lang === "zh" ? "級數學習工作室" : "THE SERIES WORKSPACE"}
+            </div>
+            <h1 id="hero-title">
+              {lang === "zh" ? (
+                <>
+                  從級數出發，
+                  <br />
+                  <em>看懂每一步。</em>
+                </>
+              ) : (
+                <>
+                  See the sum.
+                  <br />
+                  <em>
+                    A clearer way
+                    <br className="desktop-break" /> through.
+                  </em>
+                </>
+              )}
+            </h1>
+            <p>
+              {lang === "zh"
+                ? "不只得到答案。由封閉式推導、數學歸納法到精確求值，把抽象的級數變成可逐步理解的過程。"
+                : "Go beyond the answer. Explore closed forms, follow mathematical induction, and turn a formula into an exact sum — one clear step at a time."}
+            </p>
+            <div className="hero-actions">
               <button
-                key={s.id}
-                onClick={() => handleNavigate(s.id)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 text-[#E8DFC8]/60 hover:text-[#E8DFC8] hover:border-white/30 text-xs transition-all duration-200"
+                className="primary-button"
+                onClick={() => navigate("part1")}
               >
-                <span className="text-[#6B9BD2] font-mono">{s.num}</span>
-                {s.label}
+                {lang === "zh" ? "開始探索" : "Explore a series"}
+                <ArrowDown size={17} />
               </button>
-            ))}
-          </div>
+              <button
+                className="hero-tour-button"
+                onClick={() => setTourOpen(true)}
+              >
+                <Compass size={18} />
+                {lang === "zh" ? "帶我認識網站" : "Show me around"}
+              </button>
+            </div>
+            <div className="hero-footnote">
+              <span>EN / 繁中</span>
+              <span>
+                {lang === "zh" ? "逐步演示" : "Step-by-step walkthroughs"}
+              </span>
+              <span>
+                {lang === "zh"
+                  ? "受支援的精確有理數運算"
+                  : "Exact arithmetic for supported inputs"}
+              </span>
+            </div>
+          </motion.div>
+          <motion.div
+            className="hero-math"
+            initial={reducedMotion ? false : { opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.24, delay: 0.08 }}
+          >
+            <div className="math-board-top">
+              <span className="micro-label">
+                {lang === "zh"
+                  ? "一個想法，三種視角"
+                  : "ONE IDEA. THREE PERSPECTIVES."}
+              </span>
+              <span className="board-dots" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
+            </div>
+            <div className="sigma-art" aria-hidden="true">
+              <Sigma />
+              <span className="orbit-label orbit-top">r = 1, 2, …, n</span>
+              <span className="orbit-label orbit-bottom">1 + 2 + 3 + …</span>
+            </div>
+            <div className="hero-identity">
+              <span className="micro-label">
+                {lang === "zh" ? "熟悉的起點" : "A FAMILIAR STARTING POINT"}
+              </span>
+              <KaTeXRenderer
+                latex={"\\sum_{r=1}^{n} r = \\frac{n(n+1)}{2}"}
+                displayMode
+              />
+            </div>
+            <div className="board-footer">
+              <span>
+                f(r) <ArrowRight size={13} /> F(n)
+              </span>
+              <span>
+                {lang === "zh"
+                  ? "由規律到理解"
+                  : "From pattern to understanding"}
+              </span>
+            </div>
+          </motion.div>
+        </section>
+        <nav
+          className="stage-progress"
+          aria-label={
+            lang === "zh" ? "三階段學習流程" : "Three-stage learning path"
+          }
+        >
+          {stages.map((stage, index) => (
+            <button
+              key={stage.id}
+              onClick={() => navigate(stage.id)}
+              className={activeSection === stage.id ? "active" : ""}
+              aria-current={activeSection === stage.id ? "step" : undefined}
+            >
+              <span className="stage-number">
+                {index === 0 && seriesResult ? (
+                  <Check size={18} />
+                ) : (
+                  `0${index + 1}`
+                )}
+              </span>
+              <span className="stage-copy">
+                <strong>{stage.title}</strong>
+                <small>{stage.text}</small>
+              </span>
+              <ArrowRight className="stage-arrow" size={19} />
+            </button>
+          ))}
+        </nav>
+        <div className="workspace-heading">
+          <span className="micro-label">
+            {lang === "zh" ? "你的計算工作台" : "YOUR WORKSPACE"}
+          </span>
+          <span>
+            {lang === "zh"
+              ? "從第一步開始，結果會自然銜接。"
+              : "Start at step one. Your result connects the rest."}
+          </span>
         </div>
-
-        {/* Divider */}
-        <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent my-4" />
-
-        {/* Formula reference */}
         <FormulaReference />
-
-        {/* Three sections */}
         <Part1ClosedForm
-          onResultReady={handleResultReady}
-          onCopyTerm={handleCopyTerm}
+          onResultReady={ready}
+          onCopyTerm={setCopiedTerm}
+          onInvalidate={invalidate}
         />
-
-        <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
-
         <Part2Induction
           seriesResult={seriesResult}
           term={term}
           lower={lower}
           upper={upper}
+          sourceVersion={sourceVersion}
         />
-
-        <div className="h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
-
         <Part3Numeric
           closedFormResult={seriesResult}
           copiedTerm={copiedTerm}
           part1Lower={lower}
           part1Upper={upper}
+          part1Term={term}
+          sourceVersion={sourceVersion}
         />
       </main>
-
-      {/* Footer */}
-      <footer className="border-t border-white/8 py-6 mt-4">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 text-center">
-          <p className="text-[#E8DFC8]/30 text-xs">{t.footer}</p>
-          <p className="text-[#E8DFC8]/20 text-xs mt-1">{t.footerNote}</p>
+      <footer className="studio-footer">
+        <div className="studio-container">
+          <div>
+            <strong>series.studio</strong>
+            <p>{t.footer}</p>
+          </div>
+          <p>{t.footerNote}</p>
+          <a href="#top">{lang === "zh" ? "返回頂部 ↑" : "Back to top ↑"}</a>
         </div>
       </footer>
+      <WebsiteTour
+        open={tourOpen}
+        onClose={() => setTourOpen(false)}
+        onNavigate={navigate}
+      />
     </div>
   );
 }
