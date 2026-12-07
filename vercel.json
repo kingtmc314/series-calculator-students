@@ -1,9 +1,21 @@
 {
-  "buildCommand": "pnpm exec vite build",
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "pnpm vite build && pnpm esbuild server/routers.ts server/_core/[cos]*.ts --platform=node --bundle --format=esm --splitting --target=node22 --outdir=dist/vercel --banner:js=\"import{createRequire}from'node:module';var require=createRequire(import.meta.url)\"",
   "outputDirectory": "dist/public",
-  "installCommand": "pnpm install",
+  "installCommand": "pnpm install --frozen-lockfile",
   "framework": null,
+  "functions": {
+    "api/index.ts": {
+      "includeFiles": "dist/vercel/**",
+      "maxDuration": 60
+    }
+  },
   "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/api/:path*", "destination": "/api/index" },
+    { "source": "/manus-storage/:path*", "destination": "/api/index" },
+    {
+      "source": "/:path((?!api(?:/|$)|manus-storage(?:/|$)).*)",
+      "destination": "/index.html"
+    }
   ]
 }
